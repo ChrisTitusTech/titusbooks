@@ -98,6 +98,8 @@ public partial class App : Application
         var currentDirectory = Directory.GetCurrentDirectory();
         var applicationDirectory = AppContext.BaseDirectory;
         var projectLocalSettings = Path.Combine(currentDirectory, "src", "FinancialApp.Desktop", "appsettings.Local.json");
+        var dotEnvValues = DotEnvFile.Load(Path.Combine(currentDirectory, ".env"));
+        var environmentOverrides = BuildEnvironmentOverrides(dotEnvValues);
 
         return new ConfigurationBuilder()
             .SetBasePath(applicationDirectory)
@@ -107,7 +109,37 @@ public partial class App : Application
             .AddJsonFile(Path.Combine(currentDirectory, "appsettings.Local.json"), optional: true, reloadOnChange: true)
             .AddJsonFile(projectLocalSettings, optional: true, reloadOnChange: true)
             .AddJsonFile(userSettingsPath, optional: true, reloadOnChange: true)
+            .AddInMemoryCollection(environmentOverrides)
             .Build();
+    }
+
+    private static Dictionary<string, string?> BuildEnvironmentOverrides(
+        IReadOnlyDictionary<string, string> dotEnvValues)
+    {
+        var mappings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TITUSBOOKS_API_BASE_URL"] = "Api:BaseUrl",
+            ["TITUSBOOKS_API_ALLOW_INSECURE_REMOTE_HTTP"] = "Api:AllowInsecureRemoteHttp",
+            ["TITUSBOOKS_API_REQUEST_TIMEOUT_SECONDS"] = "Api:RequestTimeoutSeconds",
+        };
+        var overrides = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var mapping in mappings)
+        {
+            var value = Environment.GetEnvironmentVariable(mapping.Key);
+
+            if (string.IsNullOrWhiteSpace(value) && dotEnvValues.TryGetValue(mapping.Key, out var dotEnvValue))
+            {
+                value = dotEnvValue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                overrides[mapping.Value] = value;
+            }
+        }
+
+        return overrides;
     }
 
     private static string GetUserSettingsPath()
