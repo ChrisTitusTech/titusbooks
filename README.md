@@ -43,7 +43,15 @@ Run the desktop app:
 dotnet run --project src/FinancialApp.Desktop/FinancialApp.Desktop.csproj
 ```
 
-The Company settings screen saves the API endpoint to the current user's application-data directory. The desktop settings file contains API connection preferences only; it never contains PostgreSQL credentials. Local, non-secret development overrides may also be placed in `src/FinancialApp.Desktop/appsettings.Local.json`.
+The Company settings screen saves the API endpoint to the current user's application-data directory. The desktop settings file contains API connection preferences only; it never contains PostgreSQL credentials. For local development, the desktop reads these optional values from the repository-root `.env` file (process environment variables take precedence):
+
+```bash
+TITUSBOOKS_API_BASE_URL=http://10.0.0.80:5000
+TITUSBOOKS_API_ALLOW_INSECURE_REMOTE_HTTP=true
+TITUSBOOKS_API_REQUEST_TIMEOUT_SECONDS=30
+```
+
+Only enable remote HTTP on a trusted, isolated LAN or VPN. Use an `https://` URL and keep the insecure-HTTP setting `false` when TLS is available.
 
 HTTP is accepted automatically only for loopback addresses such as `127.0.0.1` and `localhost`. On a trusted, isolated LAN/VPN, users may explicitly enable remote HTTP. Use TLS before the API crosses a shared or untrusted network.
 
@@ -98,7 +106,7 @@ Preferred local setup:
 cp .env.example .env
 ```
 
-Then edit `.env` and fill in `TITUSBOOKS_CONNECTIONSTRING`. The `.env` file is ignored by git.
+Then edit `.env` and fill in the API client settings and `TITUSBOOKS_CONNECTIONSTRING` as needed. The `.env` file is ignored by git. PostgreSQL settings are used only by the API/migration host; desktop clients use only the `TITUSBOOKS_API_*` values.
 
 ```bash
 TITUSBOOKS_CONNECTIONSTRING="Host=localhost;Port=5432;Database=titusbooks;Username=postgres;Password=..." \
