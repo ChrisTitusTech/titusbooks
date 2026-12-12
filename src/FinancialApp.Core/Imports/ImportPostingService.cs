@@ -94,16 +94,9 @@ public sealed class ImportPostingService
             EnsureCurrency(transaction, categoryAccount);
             if (RequiresPayPalSplit(transaction))
             {
-                if (merchantFeeAccountId is null)
-                {
-                    throw new ImportPostingException(
-                        "Select a fee expense account for this PayPal transaction.");
-                }
-
-                merchantFeeAccount ??= await GetRequiredAccountAsync(
-                    organizationId,
-                    merchantFeeAccountId.Value,
-                    cancellationToken);
+                merchantFeeAccount ??= merchantFeeAccountId is Guid feeId
+                    ? await GetRequiredAccountAsync(organizationId, feeId, cancellationToken)
+                    : await ResolveMerchantFeesAsync(organizationId, cancellationToken);
                 EnsureActive(merchantFeeAccount);
                 EnsureCurrency(transaction, merchantFeeAccount);
                 if (merchantFeeAccount.AccountType != AccountType.Expense)
@@ -276,6 +269,21 @@ public sealed class ImportPostingService
                 Memo = memo
             }
         ];
+    }
+
+    private async Task<Account> ResolveMerchantFeesAsync(Guid organizationId, CancellationToken cancellationToken)
+    {
+        var accounts = await accountRepository.ListByOrganizationAsync(organizationId, cancellationToken);
+        var matches = accounts.Where(account => account.IsActive && account.AccountType == AccountType.Expense
+            && string.Equals(account.Name, DefaultChartOfAccounts.MerchantFees, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (matches.Count != 1)
+        {
+            throw new ImportPostingException(
+                "In Accounts, make sure this company has exactly one active expense account named Merchant Fees, then retry.");
+        }
+
+        return matches[0];
     }
 
     private async Task<Account> GetRequiredAccountAsync(

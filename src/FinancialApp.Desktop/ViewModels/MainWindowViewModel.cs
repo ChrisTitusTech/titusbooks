@@ -314,11 +314,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         SelectedRegisterAccount = null;
         SelectedImportCategory = null;
         SelectedImportPostingAccount = null;
-        SelectedImportFeeAccount = null;
         SelectedReconciliationAccount = null;
         ClearInbox();
         ImportPostingAccountOptions.Clear();
-        ImportFeeAccountOptions.Clear();
         ReconciliationAccountOptions.Clear();
         ReconciliationTransactions.Clear();
         Interlocked.Increment(ref dashboardLoadVersion);

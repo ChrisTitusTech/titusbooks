@@ -66,9 +66,6 @@ public sealed partial class MainWindowViewModel
     private AccountSummary? selectedImportPostingAccount;
 
     [ObservableProperty]
-    private AccountSummary? selectedImportFeeAccount;
-
-    [ObservableProperty]
     private AccountSummary? legacyPostingAccount;
 
     [ObservableProperty]
@@ -76,9 +73,6 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private bool needsLegacyAccount;
-
-    [ObservableProperty]
-    private bool showImportFeeAccount;
 
     private readonly IImportFilePicker? importFilePicker;
 
@@ -102,8 +96,6 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<ImportInboxItemViewModel> ImportedTransactions { get; } = [];
 
     public ObservableCollection<AccountSummary> ImportPostingAccountOptions { get; } = [];
-
-    public ObservableCollection<AccountSummary> ImportFeeAccountOptions { get; } = [];
 
     public IReadOnlyList<string> ImportStatusFilters { get; } =
     [
@@ -432,7 +424,6 @@ public sealed partial class MainWindowViewModel
         InboxPostingAccounts = sources.Count == 0 ? "Select transactions"
             : sources.Any(row => row.Transaction.SourceAccountId is null) ? "Select unassigned rows separately"
             : string.Join(", ", sources.Select(row => row.SourceAccountName));
-        ShowImportFeeAccount = selected.Any(row => row.Transaction.FeeAmount > 0);
     }
 
     [RelayCommand]
@@ -469,8 +460,7 @@ public sealed partial class MainWindowViewModel
                 SelectedOrganization.Id,
                 new PostImportedTransactionsCommand(
                     selected.Select(row => row.Id).ToList(),
-                    NeedsLegacyAccount ? LegacyPostingAccount?.Id : null,
-                    ShowImportFeeAccount ? SelectedImportFeeAccount?.Id : null));
+                    NeedsLegacyAccount ? LegacyPostingAccount?.Id : null));
             ClearReport();
             ClearLedger();
             await LoadRegisterAsync();
@@ -525,22 +515,6 @@ public sealed partial class MainWindowViewModel
 
         SelectedImportPostingAccount = ImportPostingAccountOptions
             .FirstOrDefault(account => account.Id == selectedId);
-    }
-
-    private void RefreshImportFeeAccountOptions()
-    {
-        var selectedId = SelectedImportFeeAccount?.Id;
-        ImportFeeAccountOptions.Clear();
-        foreach (var account in Accounts.Where(account =>
-                     account.IsActive && account.AccountType == "Expense"))
-        {
-            ImportFeeAccountOptions.Add(account);
-        }
-
-        SelectedImportFeeAccount = ImportFeeAccountOptions
-            .FirstOrDefault(account => account.Id == selectedId)
-            ?? ImportFeeAccountOptions.FirstOrDefault(account =>
-                string.Equals(account.Name, "Merchant Fees", StringComparison.OrdinalIgnoreCase));
     }
 
     private bool TryCreateImportCommand(

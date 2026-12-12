@@ -21,7 +21,7 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 
 - Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.
 - Overview shows year-to-date totals and up to five recent lines for the selected account. The toolbar shows the company currency.
-- Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. For fees, the inbox defaults to Merchant Fees when available.
+- Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. PayPal sale and ATM fees post automatically to the active Merchant Fees expense account. If that account is missing or inactive, restore it in Accounts before retrying.
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
 

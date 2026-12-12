@@ -23,7 +23,7 @@ public sealed class ImportPostingServiceTests
         var expense = Transaction(-10, expenseAccountId) with { SourceAccountId = checkingAccountId };
         var repository = new InMemoryPostingRepository([sale, expense]);
 
-        await CreateService(repository).PostAsync(organizationId, null, [sale.Id, expense.Id], merchantFeeAccountId);
+        await CreateService(repository).PostAsync(organizationId, null, [sale.Id, expense.Id]);
 
         Assert.Equal(1, repository.Writes);
         Assert.Equal(2, repository.Entries.Count);
@@ -152,6 +152,47 @@ public sealed class ImportPostingServiceTests
             line.AccountId == incomeAccountId && line.Credit == 100m);
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("inactive")]
+    [InlineData("wrong type")]
+    [InlineData("ambiguous")]
+    public async Task AutomaticFeesRequireOneActiveExpenseInThisCompany(string scenario)
+    {
+        var expense = Transaction(-8, expenseAccountId);
+        var sale = Transaction(97, incomeAccountId) with
+        {
+            Kind = ImportedTransactionKind.Payment, GrossAmount = 100, FeeAmount = 3, NetAmount = 97
+        };
+        var repository = new InMemoryPostingRepository([expense, sale]);
+        var fee = Account(merchantFeeAccountId, "Merchant Fees", AccountType.Expense);
+        var accounts = new InMemoryAccountRepository(
+            Account(checkingAccountId, "Checking", AccountType.Asset),
+            Account(incomeAccountId, "Sales", AccountType.Income),
+            Account(expenseAccountId, "Supplies", AccountType.Expense),
+            fee with { OrganizationId = Guid.NewGuid(), Id = Guid.NewGuid() });
+        if (scenario != "missing")
+        {
+            await accounts.AddAsync(fee with
+            {
+                IsActive = scenario != "inactive",
+                AccountType = scenario == "wrong type" ? AccountType.Asset : AccountType.Expense
+            });
+        }
+        if (scenario == "ambiguous")
+        {
+            await accounts.AddAsync(fee with { Id = Guid.NewGuid(), Name = "merchant fees" });
+        }
+
+        var service = new ImportPostingService(accounts, repository);
+        var error = await Assert.ThrowsAsync<ImportPostingException>(() =>
+            service.PostAsync(organizationId, checkingAccountId, [expense.Id, sale.Id]));
+        Assert.Contains("Merchant Fees", error.Message);
+        Assert.Equal(0, repository.Writes);
+        await service.PostAsync(organizationId, checkingAccountId, [expense.Id]);
+        Assert.Single(repository.Entries);
+    }
+
     [Fact]
     public async Task AtmFeeIsAnExpenseAndOnlyCashReceivedIsTransferred()
     {
@@ -162,9 +203,7 @@ public sealed class ImportPostingServiceTests
         };
         var repository = new InMemoryPostingRepository([withdrawal]);
         var service = CreateService(repository);
-        await Assert.ThrowsAsync<ImportPostingException>(() =>
-            service.PostAsync(organizationId, checkingAccountId, [withdrawal.Id]));
-        await service.PostAsync(organizationId, checkingAccountId, [withdrawal.Id], merchantFeeAccountId);
+        await service.PostAsync(organizationId, checkingAccountId, [withdrawal.Id]);
         var entry = Assert.Single(repository.Entries);
         Assert.True(entry.IsBalanced);
         Assert.Contains(entry.Lines, l => l.AccountId == cashAccountId && l.Debit == 40);

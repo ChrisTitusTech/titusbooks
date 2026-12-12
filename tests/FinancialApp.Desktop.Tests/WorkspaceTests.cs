@@ -47,10 +47,8 @@ public sealed class WorkspaceTests
         var rows = model.ImportedTransactions;
         rows[0].IsSelected = true;
         Assert.Equal("Checking", model.InboxPostingAccounts);
-        Assert.False(model.ShowImportFeeAccount);
         rows[1].IsSelected = true;
         Assert.Equal("Checking, PayPal Balance", model.InboxPostingAccounts);
-        Assert.True(model.ShowImportFeeAccount);
         Assert.Equal(wallet, model.SelectedImportPostingAccount);
         rows[2].IsSelected = true;
         await model.PostSelectedImportsAsync();
@@ -105,7 +103,7 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
-    public async Task AccountRefreshDoesNotGuessFeeOrPostingAccountAndChoosesDistinctTransferAccounts()
+    public async Task AccountRefreshDoesNotGuessPostingAccountAndChoosesDistinctTransferAccounts()
     {
         var company = Company();
         var bank = new AccountSummary(Guid.NewGuid(), company.Id, "Bank", "Asset", null, "USD", true);
@@ -122,7 +120,6 @@ public sealed class WorkspaceTests
         await model.LoadAccountsAsync();
         model.SelectedTransactionType = "Transfer";
 
-        Assert.Null(model.SelectedImportFeeAccount);
         Assert.Null(model.SelectedImportPostingAccount);
         Assert.Null(model.SelectedImportCategory);
         Assert.Equal(bank, model.SelectedFromAccount);

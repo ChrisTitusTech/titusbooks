@@ -2,6 +2,8 @@ namespace FinancialApp.Core.Accounting;
 
 public static class DefaultChartOfAccounts
 {
+    public const string MerchantFees = "Merchant Fees";
+
     public static IReadOnlyList<AccountTemplate> Templates { get; } =
     [
         new("Checking", AccountType.Asset, "Checking"),
@@ -13,7 +15,7 @@ public static class DefaultChartOfAccounts
         new("Consulting Income", AccountType.Income, "Consulting Income"),
         new("Software Subscriptions", AccountType.Expense),
         new("Office Supplies", AccountType.Expense),
-        new("Merchant Fees", AccountType.Expense),
+        new(MerchantFees, AccountType.Expense),
         new("Taxes and Licenses", AccountType.Expense),
         new("Meals", AccountType.Expense),
         new("Travel", AccountType.Expense),
