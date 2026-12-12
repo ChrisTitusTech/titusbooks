@@ -4,6 +4,17 @@ TitusBooks is a multi-platform bookkeeping desktop app on an Avalonia + ASP.NET 
 
 TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV report export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization, reconciliation, adjusting entries, financial statements and period locks.
 
+## Private CSV trial on Linux
+
+Run `./deploy/desktop/trial.sh` from this checkout with the .NET 10 SDK, rootless Podman, OpenSSL and curl. It starts PostgreSQL 16 with temporary storage on loopback and connects the desktop to a private Unix socket. The window title says **Private trial - Data discarded on close**. Closing the app discards the database. Your original CSV and any report files you save remain on disk.
+
+1. Create a test company and its default accounts. Use one bank account per trial. Duplicate detection is company-wide within each import source.
+2. In **Imports > CSV import**, select **Bank of America**, then choose the original Excel CSV. Keep the reference number or running balance mapped when present. Without either, identical same-day purchases can be counted as duplicates.
+3. Preview and compare dates, signs and counts with the statement. Check any errors before importing. Opening balances are skipped. Import stages valid rows for review.
+4. In **Review inbox**, check the categories and posting account before posting. Compare **Reports > Profit and Loss** with the expected income and expenses for those dates. Transfers between accounts do not count as income or expenses.
+
+The normal LAN API has no built-in authentication. Keep real statements off unsecured endpoints, including during header detection and preview.
+
 ## Desktop workflow
 
 - Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.

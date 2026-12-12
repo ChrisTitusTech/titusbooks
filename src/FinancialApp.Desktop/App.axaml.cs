@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Net.Sockets;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data.Core;
@@ -31,7 +32,14 @@ public partial class App : Application
         {
             var userSettingsPath = GetUserSettingsPath();
             var configuration = BuildConfiguration(userSettingsPath);
-            var settings = configuration.Get<AppSettings>() ?? new AppSettings();
+            var trialSocket = Environment.GetEnvironmentVariable("TITUSBOOKS_TRIAL_SOCKET");
+            var settings = trialSocket is null
+                ? configuration.Get<AppSettings>() ?? new AppSettings()
+                : new AppSettings
+                {
+                    ApplicationName = "TitusBooks - Private trial - Data discarded on close",
+                    Api = new ApiSettings { BaseUrl = "http://localhost" }
+                };
             using var loggerFactory = LoggerFactory.Create(builder =>
             {
                 builder
@@ -44,7 +52,9 @@ public partial class App : Application
                 .LogInformation("{ApplicationName} starting with {EnvironmentName} settings.", settings.ApplicationName, settings.EnvironmentName);
 
             MainWindow? mainWindow = null;
-            var apiHttpClient = CreateApiHttpClient(settings);
+            var apiHttpClient = trialSocket is null
+                ? CreateApiHttpClient(settings)
+                : CreateTrialClient(trialSocket);
             var reportFileSaver = new AvaloniaReportFileSaver(() => mainWindow?.StorageProvider);
             var importFilePicker = new AvaloniaImportFilePicker(() => mainWindow?.StorageProvider);
             var viewModel = new MainWindowViewModel(
@@ -52,7 +62,7 @@ public partial class App : Application
                 new TitusBooksApiClient(apiHttpClient),
                 reportFileSaver,
                 importFilePicker,
-                new UserSettingsStore(userSettingsPath));
+                trialSocket is null ? new UserSettingsStore(userSettingsPath) : null);
             _ = CheckApiHealthAsync(apiHttpClient, viewModel);
             _ = viewModel.InitializeAsync();
 
@@ -64,6 +74,30 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static HttpClient CreateTrialClient(string path)
+    {
+        var endpoint = new UnixDomainSocketEndPoint(path);
+        return new HttpClient(new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            ConnectCallback = async (_, cancellationToken) =>
+            {
+                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try
+                {
+                    await socket.ConnectAsync(endpoint, cancellationToken);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
+        }) { BaseAddress = new Uri("http://localhost") };
     }
 
     private static HttpClient CreateApiHttpClient(AppSettings settings)
