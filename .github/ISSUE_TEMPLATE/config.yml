@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/ChrisTitusTech/titusbooks/security/advisories/new
+    about: Share security findings privately with the maintainers.

@@ -1,5 +1,7 @@
 # TitusBooks
 
+[Downloads](https://github.com/ChrisTitusTech/titusbooks/releases) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md) | [MIT license](LICENSE)
+
 TitusBooks is a multi-platform bookkeeping desktop app on an Avalonia + ASP.NET Core + .NET 10 + PostgreSQL foundation.
 
 TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV report export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization, reconciliation, adjusting entries, financial statements and period locks.
@@ -315,6 +317,10 @@ Stop API writes during a full restore, verify file permissions and database owne
 - Data access: Npgsql + Dapper
 - Migrations: FluentMigrator or DbUp
 - Tests: xUnit
-- Packaging: Linux RPM, Windows NSIS installer and macOS app bundles
+- Packaging: Linux AppImage and RPM, Windows NSIS installer and macOS app bundles
 
 The outline in this repository is intentionally constrained to this stack to keep implementation decisions specific and consistent.
+
+## License
+
+TitusBooks is available under the [MIT License](LICENSE). Third-party components retain their own licenses. See the third-party notices attached to the release you download.
