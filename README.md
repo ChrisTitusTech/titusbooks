@@ -62,6 +62,14 @@ Run tests:
 dotnet test TitusBooks.slnx
 ```
 
+GitHub Actions runs Debug and Release builds and tests on pushes and pull requests. The Release job also runs the PostgreSQL suite. To run it locally on Linux with .NET 10, Bash, rootless Podman, OpenSSL, curl and jq, use:
+
+```bash
+./tests/postgres.sh
+```
+
+Set `CONTAINER_RUNTIME=docker` to use Docker instead. The script starts a disposable PostgreSQL 16 container and a private API socket, applies migrations twice across a restart, checks period locks, duplicate imports, rollback and report totals, then removes the container. It ignores your configured database connection.
+
 Run the desktop app:
 
 ```bash

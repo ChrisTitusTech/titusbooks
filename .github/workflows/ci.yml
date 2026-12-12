@@ -1,0 +1,33 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore TitusBooks.slnx
+      - run: dotnet build TitusBooks.slnx -c ${{ matrix.configuration }} --no-restore
+      - run: dotnet test TitusBooks.slnx -c ${{ matrix.configuration }} --no-build
+      - name: PostgreSQL integration tests
+        if: matrix.configuration == 'Release'
+        env:
+          CONTAINER_RUNTIME: docker
+        run: ./tests/postgres.sh
