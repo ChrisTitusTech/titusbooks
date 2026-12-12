@@ -7,6 +7,7 @@ public sealed class ImportPostingServiceTests
 {
     private readonly Guid organizationId = Guid.NewGuid();
     private readonly Guid checkingAccountId = Guid.NewGuid();
+    private readonly Guid cashAccountId = Guid.NewGuid();
     private readonly Guid expenseAccountId = Guid.NewGuid();
     private readonly Guid incomeAccountId = Guid.NewGuid();
     private readonly Guid merchantFeeAccountId = Guid.NewGuid();
@@ -114,10 +115,44 @@ public sealed class ImportPostingServiceTests
             line.AccountId == incomeAccountId && line.Credit == 100m);
     }
 
+    [Fact]
+    public async Task AtmFeeIsAnExpenseAndOnlyCashReceivedIsTransferred()
+    {
+        var withdrawal = Transaction(-43, cashAccountId) with
+        {
+            Kind = ImportedTransactionKind.Transfer, SourceType = "PayPal Debit Card Withdrawal to ATM",
+            GrossAmount = -40, FeeAmount = 3, NetAmount = -43
+        };
+        var repository = new InMemoryPostingRepository([withdrawal]);
+        var service = CreateService(repository);
+        await Assert.ThrowsAsync<ImportPostingException>(() =>
+            service.PostAsync(organizationId, checkingAccountId, [withdrawal.Id]));
+        await service.PostAsync(organizationId, checkingAccountId, [withdrawal.Id], merchantFeeAccountId);
+        var entry = Assert.Single(repository.Entries);
+        Assert.True(entry.IsBalanced);
+        Assert.Contains(entry.Lines, l => l.AccountId == cashAccountId && l.Debit == 40);
+        Assert.Contains(entry.Lines, l => l.AccountId == merchantFeeAccountId && l.Debit == 3);
+        Assert.Contains(entry.Lines, l => l.AccountId == checkingAccountId && l.Credit == 43);
+    }
+
+    [Fact]
+    public async Task PendingBankFundingCannotPostAsIncome()
+    {
+        var funding = Transaction(25, incomeAccountId) with
+        {
+            Kind = ImportedTransactionKind.Transfer, SourceStatus = "Pending"
+        };
+        var repository = new InMemoryPostingRepository([funding]);
+        await Assert.ThrowsAsync<ImportPostingException>(() =>
+            CreateService(repository).PostAsync(organizationId, checkingAccountId, [funding.Id]));
+        Assert.Empty(repository.Entries);
+    }
+
     private ImportPostingService CreateService(InMemoryPostingRepository postingRepository)
     {
         var accounts = new InMemoryAccountRepository(
         [
+            Account(cashAccountId, "Cash", AccountType.Asset),
             Account(checkingAccountId, "Checking", AccountType.Asset),
             Account(expenseAccountId, "Office Supplies", AccountType.Expense),
             Account(incomeAccountId, "Consulting Income", AccountType.Income),

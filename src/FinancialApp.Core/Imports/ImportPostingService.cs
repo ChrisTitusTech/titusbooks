@@ -91,7 +91,7 @@ public sealed class ImportPostingService
                 if (merchantFeeAccountId is null)
                 {
                     throw new ImportPostingException(
-                        "Select a merchant fee expense account for PayPal sales.");
+                        "Select a fee expense account for this PayPal transaction.");
                 }
 
                 merchantFeeAccount ??= await GetRequiredAccountAsync(
@@ -144,7 +144,30 @@ public sealed class ImportPostingService
             ? null
             : transaction.Description.Trim();
         IReadOnlyList<JournalLineDraft> lines;
-        if (RequiresPayPalSplit(transaction))
+        if (transaction.Kind == ImportedTransactionKind.Transfer
+            && string.Equals(transaction.SourceStatus, "Pending", StringComparison.OrdinalIgnoreCase)
+            && !BalanceSheetAccountTypes.Contains(categoryAccount.AccountType))
+        {
+            throw new ImportPostingException("Pending bank funding must be reviewed as a transfer between accounts.");
+        }
+
+        if (IsAtmWithdrawalWithFee(transaction))
+        {
+            if (sourceAccount.AccountType != AccountType.Asset || categoryAccount.AccountType != AccountType.Asset
+                || merchantFeeAccount is null || transaction.GrossAmount is not decimal gross || gross >= 0
+                || transaction.NetAmount != transaction.Amount || gross - transaction.FeeAmount != transaction.Amount)
+            {
+                throw new ImportPostingException("ATM withdrawals require a cash account and a valid fee split.");
+            }
+
+            lines =
+            [
+                new JournalLineDraft { AccountId = categoryAccount.Id, Debit = -gross, Memo = memo },
+                new JournalLineDraft { AccountId = merchantFeeAccount.Id, Debit = transaction.FeeAmount!.Value, Memo = memo },
+                new JournalLineDraft { AccountId = sourceAccount.Id, Credit = amount, Memo = memo }
+            ];
+        }
+        else if (RequiresPayPalSplit(transaction))
         {
             if (sourceAccount.AccountType != AccountType.Asset
                 || categoryAccount.AccountType != AccountType.Income
@@ -214,9 +237,13 @@ public sealed class ImportPostingService
         return entry;
     }
 
+    private static bool IsAtmWithdrawalWithFee(ImportedTransaction transaction) =>
+        transaction.Kind == ImportedTransactionKind.Transfer && transaction.FeeAmount > 0
+        && string.Equals(transaction.SourceType, "PayPal Debit Card Withdrawal to ATM", StringComparison.OrdinalIgnoreCase);
+
     private static bool RequiresPayPalSplit(ImportedTransaction transaction)
     {
-        return transaction.Kind == ImportedTransactionKind.Payment
+        return IsAtmWithdrawalWithFee(transaction) || transaction.Kind == ImportedTransactionKind.Payment
             && transaction.GrossAmount > 0
             && transaction.FeeAmount > 0
             && transaction.NetAmount > 0;

@@ -134,7 +134,7 @@ The desktop import screen provides these profiles:
 - `Bank of America` for statement exports with signed amounts and optional running balances.
 - `PayPal` for provider-aware normalization of completed payments, refunds, transfers, fees, and currency conversions.
 
-PayPal imports preserve gross, fee, net, transaction IDs, reference IDs, type, status, time, timezone, and the raw source row. Pending, memo-only, authorization, and account-hold rows are excluded from staging. PayPal fees are normalized to positive expense amounts while the original signed value remains available in the raw payload.
+PayPal imports preserve gross, fee, net, transaction IDs, reference IDs, type, status, time, timezone, and the raw source row. Memo-only rows, authorizations, holds and pending activity are excluded except for pending bank deposits whose positive credit exactly matches a chronological running balance change. These remain marked PayPal pending for review. Check the bank side before posting a transfer and record it only once. For a completed foreign purchase with two linked conversion rows at the same time and offsetting foreign amounts, the importer stages the actual account-currency debit and retains all three source rows together. PayPal fees are normalized to positive expense amounts while the original signed value remains available in the raw payload.
 
 ## Database Migrations
 

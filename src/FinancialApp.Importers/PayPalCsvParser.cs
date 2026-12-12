@@ -1,5 +1,5 @@
 using System.Globalization;
-using FinancialApp.Core.Accounting;
+using static FinancialApp.Importers.GenericCsvParser;
 using System.Text;
 using System.Text.Json;
 using FinancialApp.Core.Imports;
@@ -39,6 +39,7 @@ public sealed class PayPalCsvParser
 
         var rows = new List<CsvImportRow>();
         var skippedCount = 0;
+        var balances = new Dictionary<string, (DateTime Time, decimal Balance)>(StringComparer.OrdinalIgnoreCase);
         var rowNumber = 1;
         while (!parser.EndOfData)
         {
@@ -48,6 +49,7 @@ public sealed class PayPalCsvParser
                 var fields = parser.ReadFields() ?? [];
                 if (fields.Length > headers.Length)
                 {
+                    balances.Clear();
                     rows.Add(new CsvImportRow(
                         rowNumber,
                         null,
@@ -57,7 +59,8 @@ public sealed class PayPalCsvParser
                 }
 
                 var rawValues = BuildRawValues(headers, fields);
-                if (ShouldSkip(rawValues))
+                var verifiedFunding = TrackBalance(rawValues, balances);
+                if (ShouldSkip(rawValues) && !verifiedFunding)
                 {
                     skippedCount++;
                     continue;
@@ -67,6 +70,7 @@ public sealed class PayPalCsvParser
             }
             catch (MalformedLineException exception)
             {
+                balances.Clear();
                 rows.Add(new CsvImportRow(
                     rowNumber,
                     null,
@@ -75,6 +79,7 @@ public sealed class PayPalCsvParser
             }
         }
 
+        skippedCount += GroupConvertedPurchases(rows, request.AccountCurrency);
         return new CsvImportPreview(headers, rows, skippedCount);
     }
 
@@ -138,6 +143,7 @@ public sealed class PayPalCsvParser
                 Description = description,
                 RawDescription = name,
                 Amount = net,
+                Balance = GetOptional(rawValues, "Balance") is { } balance ? ParseDecimal(balance) : null,
                 GrossAmount = gross,
                 FeeAmount = fee,
                 NetAmount = net,
@@ -158,6 +164,109 @@ public sealed class PayPalCsvParser
         {
             return new CsvImportRow(rowNumber, null, exception.Message, rawValues);
         }
+    }
+
+    // A funding credit can affect the PayPal balance before bank settlement.
+    // Only admit this specific pending type with evidence from the preceding balance.
+    private static bool TrackBalance(
+        IReadOnlyDictionary<string, string?> values,
+        Dictionary<string, (DateTime Time, decimal Balance)> balances)
+    {
+        var currency = GetOptional(values, "Currency");
+        if (currency is null)
+        {
+            balances.Clear();
+            return false;
+        }
+
+        var hasPrevious = balances.Remove(currency, out var previous);
+        if (GetOptional(values, "Balance") is not { } text)
+        {
+            return false;
+        }
+
+        try
+        {
+            var time = ParseDate(GetRequired(values, "Date")).ToDateTime(ParseTime(GetRequired(values, "Time")));
+            var balance = ParseDecimal(text);
+            balances[currency] = (time, balance);
+            return hasPrevious && time >= previous.Time && balance > previous.Balance
+                && string.Equals(GetOptional(values, "Status"), "Pending", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(GetOptional(values, "Type"), "Bank Deposit to PP Account", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(GetOptional(values, "Balance Impact"), "Credit", StringComparison.OrdinalIgnoreCase)
+                && GetOptional(values, "Transaction ID") is not null
+                && balance - previous.Balance == ParseDecimal(GetRequired(values, "Net"));
+        }
+        catch (InvalidOperationException)
+        {
+            // ParseRow reports malformed values for otherwise eligible rows.
+            return false;
+        }
+    }
+
+    // Keep the actual account-currency debit and attach the two offsetting foreign legs.
+    // Ambiguous or incomplete groups stay visible for normal currency validation.
+    private static int GroupConvertedPurchases(List<CsvImportRow> rows, string? accountCurrency)
+    {
+        if (accountCurrency is null)
+        {
+            return 0;
+        }
+
+        var conversions = rows
+            .Where(row => row.Transaction is { Kind: ImportedTransactionKind.CurrencyConversion, ReferenceTransactionId: not null })
+            .ToLookup(row => row.Transaction!.ReferenceTransactionId!, StringComparer.OrdinalIgnoreCase);
+        var purchases = rows.Where(row => row.Transaction is
+            { Kind: ImportedTransactionKind.Payment, Amount: < 0, SourceTransactionId: not null })
+            .GroupBy(row => row.Transaction!.SourceTransactionId!, StringComparer.OrdinalIgnoreCase);
+        var omit = new HashSet<int>();
+        var replacements = new Dictionary<int, ImportedTransaction>();
+        foreach (var group in purchases)
+        {
+            var legs = conversions[group.Key];
+            if (group.Count() != 1 || legs.Count() != 2)
+            {
+                continue;
+            }
+
+            var purchase = group.Single();
+            var payment = purchase.Transaction!;
+            var debit = legs.FirstOrDefault(r => r.Transaction!.Currency == accountCurrency && r.Transaction.Amount < 0);
+            var credit = legs.FirstOrDefault(r => r.Transaction!.Currency == payment.Currency && r.Transaction.Amount == -payment.Amount);
+            if (payment.Currency == accountCurrency || debit is null || credit is null
+                || legs.Append(purchase).Any(r => r.Transaction!.PostedDate != payment.PostedDate
+                    || r.Transaction.PostedTime != payment.PostedTime || r.Transaction.FeeAmount != 0
+                    || r.Transaction.SourceTransactionId is null
+                    || !string.Equals(r.Transaction.SourceStatus, "Completed", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            replacements[debit.RowNumber] = debit.Transaction! with
+            {
+                Description = payment.Description,
+                Kind = ImportedTransactionKind.Payment,
+                RawPayloadJson = JsonSerializer.Serialize(new
+                {
+                    AccountDebit = debit.RawValues,
+                    ForeignCredit = credit.RawValues,
+                    Purchase = purchase.RawValues
+                })
+            };
+            omit.Add(purchase.RowNumber);
+            omit.Add(credit.RowNumber);
+        }
+
+        rows.RemoveAll(r => omit.Contains(r.RowNumber));
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (replacements.TryGetValue(rows[i].RowNumber, out var replacement))
+            {
+                rows[i] = rows[i] with { Transaction = replacement };
+            }
+        }
+
+        return omit.Count;
     }
 
     private static bool ShouldSkip(IReadOnlyDictionary<string, string?> rawValues)
@@ -184,7 +293,10 @@ public sealed class PayPalCsvParser
             return ImportedTransactionKind.CurrencyConversion;
         }
 
-        if (type.Contains("transfer", StringComparison.OrdinalIgnoreCase)
+        if (type.Equals("User Initiated Withdrawal", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("Reversal of ACH Deposit", StringComparison.OrdinalIgnoreCase)
+            || type.Equals("PayPal Debit Card Withdrawal to ATM", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("transfer", StringComparison.OrdinalIgnoreCase)
             || type.Contains("deposit to pp account", StringComparison.OrdinalIgnoreCase)
             || type.Contains("card deposit", StringComparison.OrdinalIgnoreCase))
         {
@@ -234,23 +346,6 @@ public sealed class PayPalCsvParser
         }
 
         throw new InvalidOperationException($"Invalid PayPal time '{value}'.");
-    }
-
-    private static decimal ParseDecimal(string value)
-    {
-        var normalized = value.Trim()
-            .Replace("$", string.Empty, StringComparison.Ordinal)
-            .Replace(",", string.Empty, StringComparison.Ordinal);
-        if (decimal.TryParse(
-            normalized,
-            NumberStyles.Number | NumberStyles.AllowLeadingSign,
-            CultureInfo.InvariantCulture,
-            out var amount) && Money.FitsLedger(amount))
-        {
-            return amount;
-        }
-
-        throw new InvalidOperationException($"Invalid PayPal amount '{value}'.");
     }
 
     private static IReadOnlyDictionary<string, string?> BuildRawValues(

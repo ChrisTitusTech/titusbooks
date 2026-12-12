@@ -312,7 +312,11 @@
                                   ColumnSpacing="8">
                                 <CheckBox IsChecked="{Binding IsSelected}"/>
                                 <TextBlock Grid.Column="1" Text="{Binding PostedDate}" Foreground="#334155"/>
-                                <TextBlock Grid.Column="2" Text="{Binding Description}" TextTrimming="CharacterEllipsis" Foreground="#172033"/>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" Foreground="#172033"/>
+                                    <TextBlock IsVisible="{Binding IsPendingFunding}" Text="PayPal pending - check bank match"
+                                               FontSize="11" Foreground="#9A3F3F" TextWrapping="Wrap"/>
+                                </StackPanel>
                                 <TextBlock Grid.Column="4"
                                            Text="{Binding Amount, StringFormat='{}{0:N2}'}"
                                            HorizontalAlignment="Right"

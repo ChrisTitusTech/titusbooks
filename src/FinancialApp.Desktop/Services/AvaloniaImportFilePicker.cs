@@ -27,7 +27,7 @@ public sealed class AvaloniaImportFilePicker : IImportFilePicker
             [
                 new FilePickerFileType("CSV file")
                 {
-                    Patterns = ["*.csv"],
+                    Patterns = ["*.csv", "*.CSV"],
                     MimeTypes = ["text/csv", "text/plain"]
                 }
             ]

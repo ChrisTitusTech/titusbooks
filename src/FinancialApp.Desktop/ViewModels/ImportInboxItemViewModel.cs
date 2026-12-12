@@ -27,6 +27,9 @@ public sealed partial class ImportInboxItemViewModel : ObservableObject
 
     public string Description => Transaction.Description;
 
+    public bool IsPendingFunding => Transaction.Kind == "transfer"
+        && string.Equals(Transaction.SourceStatus, "Pending", StringComparison.OrdinalIgnoreCase);
+
     public decimal Amount => Transaction.Amount;
 
     public string Status => Transaction.Status;

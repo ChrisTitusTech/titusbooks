@@ -150,6 +150,48 @@ public sealed class PayPalCsvParserTests
             transaction.Fingerprint);
     }
 
+    [Fact]
+    public void PendingFundingRequiresAnObservedCreditInTheSameCurrency()
+    {
+        const string csv = """
+            Date,Time,TimeZone,Name,Type,Status,Currency,Gross,Fee,Net,Transaction ID,Reference Txn ID,Balance Impact,Balance
+            01/01/2026,09:00:00,UTC,,Bank Deposit to PP Account,Pending,USD,9,,9,FIRST,,Credit,9
+            01/01/2026,09:01:00,UTC,,Bank Deposit to PP Account ,Pending,USD,12,,12,FUND,,Credit,21
+            01/01/2026,09:02:00,UTC,,Bank Deposit to PP Account,Pending,USD,8,,8,BAD,,Credit,21
+            01/01/2026,09:03:00,UTC,,Bank Deposit to PP Account,Pending,EUR,2,,2,OTHER,,Credit,23
+            01/01/2026,09:04:00,UTC,,Mobile Payment,Pending,USD,2,,2,SALE,,Credit,23
+            01/01/2026,09:02:00,UTC,,Bank Deposit to PP Account,Pending,USD,2,,2,EARLY,,Credit,25
+            """;
+        var preview = CreateParser().Parse(CreateRequest(csv));
+        var deposit = Assert.Single(preview.Rows).Transaction!;
+        Assert.Equal(5, preview.SkippedCount);
+        Assert.Equal("FUND", deposit.SourceTransactionId);
+        Assert.Equal("Pending", deposit.SourceStatus);
+        Assert.Equal(ImportedTransactionKind.Transfer, deposit.Kind);
+        Assert.Equal(21m, deposit.Balance);
+    }
+
+    [Fact]
+    public void ConvertedPurchaseUsesTheActualDebitOnlyWhenForeignLegsCancel()
+    {
+        const string csv = """
+            Date,Time,TimeZone,Name,Type,Status,Currency,Gross,Fee,Net,Transaction ID,Reference Txn ID,Balance Impact
+            02/01/2026,10:00:00,UTC,Sample shop,Express Checkout Payment,Completed,EUR,-20,0,-20,BUY,,Debit
+            02/01/2026,10:00:00,UTC,,General Currency Conversion,Completed,USD,-23,0,-23,USDLEG,BUY,Debit
+            02/01/2026,10:00:00,UTC,,General Currency Conversion,Completed,EUR,20,0,20,EURLEG,BUY,Credit
+            """;
+        var request = CreateRequest(csv) with { AccountCurrency = "USD" };
+        var preview = CreateParser().Parse(request);
+        var purchase = Assert.Single(preview.Rows).Transaction!;
+        Assert.Equal(2, preview.SkippedCount);
+        Assert.Equal("USDLEG", purchase.SourceTransactionId);
+        Assert.Equal(-23m, purchase.Amount);
+        Assert.Equal("Sample shop", purchase.Description);
+        Assert.Contains("EURLEG", purchase.RawPayloadJson);
+        var unmatched = request with { CsvContent = csv.Replace("20,0,20,", "21,0,21,") };
+        Assert.Equal(3, CreateParser().Parse(unmatched).ValidCount);
+    }
+
     private static PayPalCsvParser CreateParser() => new();
 
     private static CsvImportRequest CreateRequest(string csv)

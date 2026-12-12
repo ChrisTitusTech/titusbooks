@@ -295,7 +295,7 @@ public sealed partial class GenericCsvParser
     [GeneratedRegex(@"\A(?:[+-]?\$?|\$[+-])(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?\z", RegexOptions.NonBacktracking)]
     private static partial Regex UsAmount();
 
-    private static decimal ParseDecimal(string value)
+    internal static decimal ParseDecimal(string value)
     {
         var normalized = value.Trim();
         var isCredit = normalized.EndsWith(" CR", StringComparison.OrdinalIgnoreCase);
