@@ -1,19 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using FinancialApp.Api.Accounting;
-using FinancialApp.Api.Categorization;
-using FinancialApp.Api.Imports;
-using FinancialApp.Api.Organizations;
-using FinancialApp.Core.Accounting;
-using FinancialApp.Core.Categorization;
-using FinancialApp.Core.Imports;
-using FinancialApp.Core.Organizations;
-using FinancialApp.Core.Reconciliation;
-using FinancialApp.Importers;
-using FinancialApp.Reports;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using static FinancialApp.Api.Tests.EndpointTestSupport;
 
 namespace FinancialApp.Api.Tests;

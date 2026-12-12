@@ -1,11 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FinancialApp.Core.Api;
-using FinancialApp.Core.Application;
-using FinancialApp.Desktop.Services;
-using FinancialApp.Importers;
 
 namespace FinancialApp.Desktop.ViewModels;
 

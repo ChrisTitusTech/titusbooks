@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore TitusBooks.slnx
+      - run: dotnet restore TitusBooks.slnx -p:Configuration=${{ matrix.configuration }}
       - run: dotnet build TitusBooks.slnx -c ${{ matrix.configuration }} --no-restore
       - run: dotnet test TitusBooks.slnx -c ${{ matrix.configuration }} --no-build
       - name: PostgreSQL integration tests
