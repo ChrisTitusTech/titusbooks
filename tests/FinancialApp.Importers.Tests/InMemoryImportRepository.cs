@@ -10,12 +10,14 @@ internal sealed class InMemoryImportRepository : IImportRepository
 
     public Task<IReadOnlySet<string>> FindExistingFingerprintsAsync(
         Guid organizationId,
+        Guid? sourceAccountId,
         IReadOnlyCollection<string> fingerprints,
         CancellationToken cancellationToken = default)
     {
         IReadOnlySet<string> existing = Transactions
             .Where(transaction =>
                 transaction.OrganizationId == organizationId
+                && (transaction.SourceAccountId is null || transaction.SourceAccountId == sourceAccountId)
                 && fingerprints.Contains(transaction.Fingerprint))
             .Select(transaction => transaction.Fingerprint)
             .ToHashSet(StringComparer.Ordinal);

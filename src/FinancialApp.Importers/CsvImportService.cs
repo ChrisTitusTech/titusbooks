@@ -30,14 +30,36 @@ public sealed class CsvImportService
 
     public CsvImportPreview Preview(CsvImportRequest request)
     {
-        return Parse(request);
+        var preview = Parse(request);
+        if (request.SourceAccountId is null)
+        {
+            return preview;
+        }
+
+        return preview with
+        {
+            Rows = preview.Rows.Select(row =>
+            {
+                if (row.Transaction is not { } transaction)
+                {
+                    return row;
+                }
+
+                if (!string.Equals(transaction.Currency, request.AccountCurrency, StringComparison.OrdinalIgnoreCase))
+                {
+                    return row with { Transaction = null, Error = "Currency must match the source account." };
+                }
+
+                return row with { Transaction = transaction with { SourceAccountId = request.SourceAccountId } };
+            }).ToList()
+        };
     }
 
     public async Task<CsvImportResult> ImportAsync(
         CsvImportRequest request,
         CancellationToken cancellationToken = default)
     {
-        var preview = Parse(request);
+        var preview = Preview(request);
         var validTransactions = preview.Rows
             .Where(row => row.Transaction is not null)
             .Select(row => row.Transaction!)
@@ -54,6 +76,7 @@ public sealed class CsvImportService
             .ToList();
         var existing = await repository.FindExistingFingerprintsAsync(
             request.OrganizationId,
+            request.SourceAccountId,
             fingerprints,
             cancellationToken);
 
@@ -167,6 +190,7 @@ public sealed class CsvImportService
                 SHA256.HashData(Encoding.UTF8.GetBytes(request.CsvContent))).ToLowerInvariant(),
             RawMetadataJson = JsonSerializer.Serialize(new
             {
+                request.SourceAccountId,
                 preview.Headers,
                 Mapping = request.Mapping,
                 RowCount = preview.Rows.Count,

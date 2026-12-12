@@ -29,6 +29,7 @@ public static class ImportEndpoints
             Guid organizationId,
             CsvImportApiRequest request,
             [FromServices] IOrganizationRepository organizationRepository,
+            [FromServices] IAccountRepository accounts,
             [FromServices] CsvImportService importService,
             CancellationToken cancellationToken) =>
         {
@@ -39,8 +40,8 @@ public static class ImportEndpoints
 
             try
             {
-                return Results.Ok(CsvImportPreviewResponse.FromPreview(
-                    importService.Preview(request.ToImportRequest(organizationId))));
+                var input = await request.ToImportRequestAsync(organizationId, accounts, cancellationToken);
+                return Results.Ok(CsvImportPreviewResponse.FromPreview(importService.Preview(input), request.SourceAccountId));
             }
             catch (InvalidOperationException exception)
             {
@@ -52,6 +53,7 @@ public static class ImportEndpoints
             Guid organizationId,
             CsvImportApiRequest request,
             [FromServices] IOrganizationRepository organizationRepository,
+            [FromServices] IAccountRepository accounts,
             [FromServices] CsvImportService importService,
             CancellationToken cancellationToken) =>
         {
@@ -63,7 +65,7 @@ public static class ImportEndpoints
             try
             {
                 var result = await importService.ImportAsync(
-                    request.ToImportRequest(organizationId),
+                    await request.ToImportRequestAsync(organizationId, accounts, cancellationToken),
                     cancellationToken);
                 return Results.Ok(CsvImportResultResponse.FromResult(result));
             }

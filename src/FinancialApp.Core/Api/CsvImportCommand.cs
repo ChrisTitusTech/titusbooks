@@ -4,4 +4,5 @@ public sealed record CsvImportCommand(
     string Source,
     string? FileName,
     string CsvContent,
-    CsvColumnMappingCommand Mapping);
+    CsvColumnMappingCommand Mapping,
+    Guid SourceAccountId);

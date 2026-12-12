@@ -306,6 +306,7 @@ CREATE TABLE imported_transactions (
     id UUID PRIMARY KEY,
     organization_id UUID NOT NULL REFERENCES organizations(id),
     import_batch_id UUID REFERENCES import_batches(id),
+    source_account_id UUID REFERENCES accounts(id),
     source TEXT NOT NULL,
     source_transaction_id TEXT,
     posted_date DATE NOT NULL,
@@ -318,7 +319,7 @@ CREATE TABLE imported_transactions (
     raw_payload JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (organization_id, source, fingerprint)
+    UNIQUE (organization_id, source_account_id, fingerprint)
 );
 
 CREATE TABLE journal_entries (
@@ -492,15 +493,15 @@ MVP can handle the common case first: completed payments, fees, refunds, and tra
 
 ## 8.4 Deduplication
 
-When a source transaction ID exists, use it.
+Scope duplicate checks to the company and source account. When a source transaction ID exists, combine it with the import source. Legacy rows without an account still match across the company to prevent double posting.
 
 When no source ID exists, compute a fingerprint from:
 
 - source
-- account
 - posted date
 - amount
 - normalized description
+- running balance when available for Bank of America checking exports
 
 Normalization should trim whitespace, collapse repeated spaces, uppercase or lowercase consistently, and remove source-specific noise only when safe.
 

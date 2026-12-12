@@ -62,6 +62,11 @@ public sealed class ImportPostingService
         Account? merchantFeeAccount = null;
         foreach (var transaction in transactions)
         {
+            if (transaction.SourceAccountId is Guid expected && expected != sourceAccountId)
+            {
+                throw new ImportPostingException("Select only transactions imported for the chosen posting account.");
+            }
+
             if (transaction.Status != ImportedTransactionStatus.Categorized
                 || transaction.CategoryAccountId is null)
             {

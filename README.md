@@ -8,8 +8,8 @@ TitusBooks supports organization and account setup, manual expense/income/transf
 
 Run `./deploy/desktop/trial.sh` from this checkout with the .NET 10 SDK, rootless Podman, OpenSSL and curl. It starts PostgreSQL 16 with temporary storage on loopback and connects the desktop to a private Unix socket. The window title says **Private trial - Data discarded on close**. Closing the app discards the database. Your original CSV and any report files you save remain on disk.
 
-1. Create a test company and its default accounts. Use one bank account per trial. Duplicate detection is company-wide within each import source.
-2. In **Imports > CSV import**, select **Bank of America**, then choose the original Excel CSV. Keep the reference number or running balance mapped when present. Without either, identical same-day purchases can be counted as duplicates.
+1. Create a test company and its default accounts. Create a distinct account for each bank or card.
+2. In **Imports > CSV import**, select **Bank of America** and the source account, then choose the original Excel CSV. Keep the reference number or running balance mapped when present. Without either, identical same-day purchases can be counted as duplicates.
 3. Preview and compare dates, signs and counts with the statement. Check any errors before importing. Opening balances are skipped. Import stages valid rows for review.
 4. In **Review inbox**, check the categories and posting account before posting. Compare **Reports > Profit and Loss** with the expected income and expenses for those dates. Transfers between accounts do not count as income or expenses.
 
@@ -19,7 +19,7 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 
 - Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.
 - Overview shows year-to-date totals and up to five recent lines for the selected account. The toolbar shows the company currency.
-- Use Imports > CSV import to map and preview a file. Open Review inbox to categorize rows, choose the posting account and post. PayPal sales with fees need a merchant fee expense account.
+- Use Imports > CSV import to choose the source account, map and preview a file. Open Review inbox to categorize rows, choose the posting account and post. PayPal sales with fees need a merchant fee expense account.
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
 
@@ -114,7 +114,9 @@ POST /organizations/{organizationId}/imports/csv
 GET  /organizations/{organizationId}/imports/transactions
 ```
 
-CSV imports remain in staging and never post journal entries automatically.
+CSV imports remain in staging and never post journal entries automatically. Preview and import require `sourceAccountId` for an active balance sheet account in the selected company. Rows in another currency are flagged. Repeat downloads match within the same account and import source. Posting to a different account is rejected.
+
+Apply migration `010_ImportSourceAccounts.sql` and update the API and desktop together before importing. Pre-upgrade rows appear as **Unassigned**. Their existing fingerprints still count as duplicates across accounts in that company. Check any unexpected duplicate counts against older imports before posting.
 
 The desktop import screen provides these profiles:
 

@@ -167,6 +167,12 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
+            if (preview.SourceAccountId != command.SourceAccountId)
+            {
+                WorkspaceMessage = "The API did not confirm the source account. Update the API before importing.";
+                return;
+            }
+
             ImportPreviewRows.Clear();
             foreach (var row in preview.Rows)
             {
@@ -192,6 +198,15 @@ public sealed partial class MainWindowViewModel
         CanImportCsv = false;
         ImportPreviewRows.Clear();
         ImportValidCount = ImportErrorCount = ImportSkippedCount = 0;
+    }
+
+    partial void OnSelectedImportPostingAccountChanged(AccountSummary? value)
+    {
+        ResetImportPreview();
+        if (value is not null)
+        {
+            DefaultImportCurrency = value.Currency;
+        }
     }
 
     partial void OnSelectedDateColumnChanged(string? value) => ResetImportPreview();
@@ -274,7 +289,9 @@ public sealed partial class MainWindowViewModel
 
             foreach (var transaction in transactions)
             {
-                ImportedTransactions.Add(new ImportInboxItemViewModel(transaction) { CategoryName = CategoryName(transaction) });
+                var row = new ImportInboxItemViewModel(transaction);
+                SetImportAccountNames(row);
+                ImportedTransactions.Add(row);
             }
         }
         catch (Exception exception) when (IsApiError(exception))
@@ -490,6 +507,12 @@ public sealed partial class MainWindowViewModel
             return false;
         }
 
+        if (SelectedImportPostingAccount is null)
+        {
+            WorkspaceMessage = "Select the source account for this CSV.";
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(importCsvContent) || string.IsNullOrWhiteSpace(ImportFileName))
         {
             WorkspaceMessage = "Choose a CSV file first.";
@@ -546,7 +569,8 @@ public sealed partial class MainWindowViewModel
                 NormalizeOptionalColumn(SelectedCurrencyColumn),
                 defaultCurrency,
                 NormalizeOptionalColumn(SelectedBalanceColumn),
-                skipBalanceOnlyImportRows));
+                skipBalanceOnlyImportRows),
+            SelectedImportPostingAccount.Id);
         return true;
     }
 
@@ -584,6 +608,11 @@ public sealed partial class MainWindowViewModel
         return string.IsNullOrWhiteSpace(column) || column == UnmappedColumn ? null : column;
     }
 
-    private string? CategoryName(ImportedTransactionSummary transaction) =>
-        Accounts.FirstOrDefault(account => account.Id == transaction.CategoryAccountId)?.Name;
+    private void SetImportAccountNames(ImportInboxItemViewModel row)
+    {
+        row.CategoryName = Accounts.FirstOrDefault(account => account.Id == row.CategoryAccountId)?.Name;
+        row.SourceAccountName = row.Transaction.SourceAccountId is Guid id
+            ? Accounts.FirstOrDefault(account => account.Id == id)?.Name ?? "Unavailable"
+            : "Unassigned";
+    }
 }

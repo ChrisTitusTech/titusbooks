@@ -5,4 +5,5 @@ public sealed record CsvImportPreviewSummary(
     IReadOnlyList<CsvImportPreviewRowSummary> Rows,
     int ValidCount,
     int ErrorCount,
-    int SkippedCount);
+    int SkippedCount,
+    Guid SourceAccountId);

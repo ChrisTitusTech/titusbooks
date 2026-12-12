@@ -15,6 +15,7 @@ public sealed class PostgresImportRepository : IImportRepository
 
     public async Task<IReadOnlySet<string>> FindExistingFingerprintsAsync(
         Guid organizationId,
+        Guid? sourceAccountId,
         IReadOnlyCollection<string> fingerprints,
         CancellationToken cancellationToken = default)
     {
@@ -27,6 +28,7 @@ public sealed class PostgresImportRepository : IImportRepository
             SELECT fingerprint
             FROM imported_transactions
             WHERE organization_id = @OrganizationId
+              AND (source_account_id = @SourceAccountId OR source_account_id IS NULL)
               AND fingerprint = ANY(@Fingerprints)
             """;
 
@@ -36,6 +38,7 @@ public sealed class PostgresImportRepository : IImportRepository
             new
             {
                 OrganizationId = organizationId,
+                SourceAccountId = sourceAccountId,
                 Fingerprints = fingerprints.ToArray()
             },
             cancellationToken: cancellationToken);
@@ -75,6 +78,7 @@ public sealed class PostgresImportRepository : IImportRepository
                 id,
                 organization_id,
                 import_batch_id,
+                source_account_id,
                 source,
                 source_transaction_id,
                 reference_transaction_id,
@@ -102,6 +106,7 @@ public sealed class PostgresImportRepository : IImportRepository
                 @Id,
                 @OrganizationId,
                 @ImportBatchId,
+                @SourceAccountId,
                 @Source,
                 @SourceTransactionId,
                 @ReferenceTransactionId,
@@ -156,6 +161,7 @@ public sealed class PostgresImportRepository : IImportRepository
                         importedTransaction.Id,
                         importedTransaction.OrganizationId,
                         importedTransaction.ImportBatchId,
+                        importedTransaction.SourceAccountId,
                         importedTransaction.Source,
                         importedTransaction.SourceTransactionId,
                         importedTransaction.ReferenceTransactionId,
@@ -204,6 +210,7 @@ public sealed class PostgresImportRepository : IImportRepository
                 id,
                 organization_id AS OrganizationId,
                 import_batch_id AS ImportBatchId,
+                source_account_id AS SourceAccountId,
                 source,
                 source_transaction_id AS SourceTransactionId,
                 reference_transaction_id AS ReferenceTransactionId,
@@ -312,6 +319,7 @@ public sealed class PostgresImportRepository : IImportRepository
         Guid Id,
         Guid OrganizationId,
         Guid? ImportBatchId,
+        Guid? SourceAccountId,
         string Source,
         string? SourceTransactionId,
         string? ReferenceTransactionId,
@@ -342,6 +350,7 @@ public sealed class PostgresImportRepository : IImportRepository
                 Id = Id,
                 OrganizationId = OrganizationId,
                 ImportBatchId = ImportBatchId,
+                SourceAccountId = SourceAccountId,
                 Source = Source,
                 SourceTransactionId = SourceTransactionId,
                 ReferenceTransactionId = ReferenceTransactionId,

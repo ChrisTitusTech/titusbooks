@@ -8,6 +8,8 @@ public sealed record ImportedTransaction
 
     public Guid? ImportBatchId { get; init; }
 
+    public Guid? SourceAccountId { get; init; }
+
     public required string Source { get; init; }
 
     public string? SourceTransactionId { get; init; }

@@ -5,4 +5,6 @@ public sealed record CsvImportRequest(
     string Source,
     string? FileName,
     string CsvContent,
-    CsvColumnMapping Mapping);
+    CsvColumnMapping Mapping,
+    Guid? SourceAccountId = null,
+    string? AccountCurrency = null);

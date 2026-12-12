@@ -152,7 +152,8 @@ public sealed class WorkspaceTests
     public async Task ImportRequiresCurrentPreviewAndIgnoresDelayedResults()
     {
         var imports = 0;
-        var preview = new CsvImportPreviewSummary([], [new(2, Date, "Example", 10, "USD", null)], 1, 0, 0);
+        var accountId = Guid.NewGuid();
+        var preview = new CsvImportPreviewSummary([], [new(2, Date, "Example", 10, "USD", null)], 1, 0, 0, accountId);
         var pending = new TaskCompletionSource<HttpResponseMessage>();
         using var client = Client(path =>
         {
@@ -173,6 +174,9 @@ public sealed class WorkspaceTests
         await model.ChooseImportFileAsync();
         await model.ImportCsvAsync();
         Assert.Equal(0, imports);
+        await model.PreviewImportAsync();
+        Assert.Contains("source account", model.WorkspaceMessage);
+        model.SelectedImportPostingAccount = Checking(model) with { Id = accountId };
         var load = model.PreviewImportAsync();
         model.SelectedDescriptionColumn = "Memo";
         pending.SetResult(Response(preview));
@@ -182,6 +186,12 @@ public sealed class WorkspaceTests
 
         await model.PreviewImportAsync();
         Assert.True(model.ImportCsvCommand.CanExecute(null));
+        model.SelectedImportPostingAccount = Checking(model);
+        Assert.False(model.ImportCsvCommand.CanExecute(null));
+        await model.PreviewImportAsync();
+        Assert.False(model.ImportCsvCommand.CanExecute(null));
+        model.SelectedImportPostingAccount = Checking(model) with { Id = accountId };
+        await model.PreviewImportAsync();
         model.DefaultImportCurrency = "CAD";
         Assert.False(model.ImportCsvCommand.CanExecute(null));
         await model.PreviewImportAsync();

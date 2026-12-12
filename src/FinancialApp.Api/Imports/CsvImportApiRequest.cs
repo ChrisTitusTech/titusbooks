@@ -1,3 +1,4 @@
+using FinancialApp.Core.Accounting;
 using FinancialApp.Importers;
 
 namespace FinancialApp.Api.Imports;
@@ -6,15 +7,25 @@ public sealed record CsvImportApiRequest(
     string Source,
     string? FileName,
     string CsvContent,
-    CsvColumnMappingRequest Mapping)
+    CsvColumnMappingRequest Mapping,
+    Guid SourceAccountId)
 {
-    public CsvImportRequest ToImportRequest(Guid organizationId)
+    public async Task<CsvImportRequest> ToImportRequestAsync(
+        Guid organizationId, IAccountRepository accounts, CancellationToken cancellationToken)
     {
+        var account = await accounts.GetByIdAsync(organizationId, SourceAccountId, cancellationToken);
+        if (account is not { IsActive: true, AccountType: AccountType.Asset or AccountType.Liability or AccountType.Equity })
+        {
+            throw new InvalidOperationException("Select an active source account in this company before importing.");
+        }
+
         return new CsvImportRequest(
             organizationId,
             Source,
             FileName,
             CsvContent,
-            Mapping.ToMapping());
+            Mapping.ToMapping(),
+            account.Id,
+            account.Currency);
     }
 }

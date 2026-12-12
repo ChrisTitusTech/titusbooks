@@ -8,7 +8,7 @@
         <TabItem FontSize="15" FontWeight="SemiBold" Header="CSV import">
             <Grid RowDefinitions="Auto,Auto,Auto,*"
                   RowSpacing="10">
-                <Grid ColumnDefinitions="*,180,Auto"
+                <Grid ColumnDefinitions="*,180,*,Auto"
                       ColumnSpacing="10">
                     <StackPanel Spacing="4">
                         <TextBlock Text="CSV file"
@@ -31,7 +31,19 @@
                         <ComboBox ItemsSource="{Binding ImportProfiles}"
                                   SelectedItem="{Binding ImportSource}"/>
                     </StackPanel>
-                    <Button Classes="primary" Grid.Column="2"
+                    <StackPanel Grid.Column="2" Spacing="4">
+                        <TextBlock Text="Source account" FontSize="12" Foreground="#475569"/>
+                        <ComboBox PlaceholderText="Choose account"
+                                  ItemsSource="{Binding ImportPostingAccountOptions}"
+                                  SelectedItem="{Binding SelectedImportPostingAccount}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="api:AccountSummary">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <Button Classes="primary" Grid.Column="3"
                             MinWidth="120"
                             Margin="0,20,0,0"
                             Command="{Binding ChooseImportFileCommand}"
@@ -278,13 +290,14 @@
                         BorderBrush="#CBD5E1"
                         BorderThickness="1">
                     <Grid Margin="8,0"
-                          ColumnDefinitions="32,90,2*,*,140,55,95"
+                          ColumnDefinitions="32,90,2*,*,110,44,85,*"
                           ColumnSpacing="8">
                         <TextBlock Grid.Column="1" Text="Date" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBlock Grid.Column="2" Text="Description" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBlock Grid.Column="4" Text="Amount" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBlock Grid.Column="3" Text="Category" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
                         <TextBlock Grid.Column="5" Text="Code" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
+                        <TextBlock Grid.Column="7" Text="Account" VerticalAlignment="Center" FontWeight="SemiBold"/>
                         <TextBlock Grid.Column="6" Text="Status" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
                     </Grid>
                 </Border>
@@ -295,7 +308,7 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ImportInboxItemViewModel">
                             <Grid Margin="8,4"
-                                  ColumnDefinitions="32,90,2*,*,140,55,95"
+                                  ColumnDefinitions="32,90,2*,*,110,44,85,*"
                                   ColumnSpacing="8">
                                 <CheckBox IsChecked="{Binding IsSelected}"/>
                                 <TextBlock Grid.Column="1" Text="{Binding PostedDate}" Foreground="#334155"/>
@@ -306,6 +319,7 @@
                                            Foreground="#334155"/>
                                 <TextBlock Grid.Column="3" Text="{Binding CategoryName}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="5" Text="{Binding Transaction.Currency}"/>
+                                <TextBlock Grid.Column="7" Text="{Binding SourceAccountName}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="6" Text="{Binding Status}" Foreground="#475569"/>
                             </Grid>
                         </DataTemplate>

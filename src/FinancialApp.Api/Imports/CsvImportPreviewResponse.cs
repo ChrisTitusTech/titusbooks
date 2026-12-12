@@ -7,15 +7,17 @@ public sealed record CsvImportPreviewResponse(
     IReadOnlyList<CsvImportRowResponse> Rows,
     int ValidCount,
     int ErrorCount,
-    int SkippedCount)
+    int SkippedCount,
+    Guid SourceAccountId)
 {
-    public static CsvImportPreviewResponse FromPreview(CsvImportPreview preview)
+    public static CsvImportPreviewResponse FromPreview(CsvImportPreview preview, Guid sourceAccountId)
     {
         return new CsvImportPreviewResponse(
             preview.Headers,
             preview.Rows.Select(CsvImportRowResponse.FromRow).ToList(),
             preview.ValidCount,
             preview.ErrorCount,
-            preview.SkippedCount);
+            preview.SkippedCount,
+            sourceAccountId);
     }
 }

@@ -21,12 +21,60 @@ namespace FinancialApp.Api.Tests;
 public sealed class ImportEndpointTests
 {
     [Fact]
+    public async Task CsvImport_ScopesReferenceIdsToAccountsAndRejectsForeignAccounts()
+    {
+        await using var factory = CreateFactory(new InMemoryRepositories());
+        using var client = factory.CreateClient();
+        var organization = await CreateOrganizationAsync(client);
+        var other = await CreateOrganizationAsync(client);
+        var checking = await CreateAccountAsync(client, organization, "Checking", "Asset");
+        var card = await CreateAccountAsync(client, organization, "Card", "Liability");
+        var foreign = await CreateAccountAsync(client, other, "Checking", "Asset");
+        var path = $"/organizations/{organization}/imports/csv";
+        var request = new CsvImportApiRequest(
+            "Bank of America", "example.csv",
+            "Date,Description,Amount,ID,Currency\n2026-01-10,Coffee,-5,123,USD\n2026-01-10,Meal,-12,456,CAD",
+            new CsvColumnMappingRequest("Date", "Description", AmountColumn: "Amount",
+                SourceTransactionIdColumn: "ID", CurrencyColumn: "Currency"),
+            checking.Id);
+
+        foreach (var invalid in new[] { Guid.Empty, foreign.Id })
+        {
+            var bad = request with { SourceAccountId = invalid };
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/preview", bad)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, bad)).StatusCode);
+        }
+
+        foreach (var account in new[] { checking, card })
+        {
+            var scoped = request with { SourceAccountId = account.Id };
+            var preview = await client.PostAsJsonAsync(path + "/preview", scoped);
+            var parsed = await preview.Content.ReadFromJsonAsync<CsvImportPreviewResponse>();
+            Assert.Equal(account.Id, parsed!.SourceAccountId);
+            Assert.Equal(1, parsed.ErrorCount);
+            var first = await client.PostAsJsonAsync(path, scoped);
+            var result = await first.Content.ReadFromJsonAsync<CsvImportResultResponse>();
+            Assert.Equal(1, result!.PendingCount);
+            Assert.Equal(1, result.ErrorCount);
+            var repeated = await client.PostAsJsonAsync(path, scoped);
+            Assert.Equal(1, (await repeated.Content.ReadFromJsonAsync<CsvImportResultResponse>())!.DuplicateCount);
+        }
+
+        var rows = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organization}/imports/transactions");
+        Assert.Equal(2, rows!.Count);
+        Assert.Contains(rows, row => row.SourceAccountId == checking.Id);
+        Assert.Contains(rows, row => row.SourceAccountId == card.Id);
+    }
+
+    [Fact]
     public async Task CsvImport_PreviewsImportsAndDetectsDuplicates()
     {
         var repositories = new InMemoryRepositories();
         await using var factory = CreateFactory(repositories);
         using var client = factory.CreateClient();
         var organizationId = await CreateOrganizationAsync(client);
+        var checking = await CreateAccountAsync(client, organizationId, "Checking", "Asset");
         var request = new CsvImportApiRequest(
             "Generic CSV",
             "fake.csv",
@@ -39,7 +87,7 @@ public sealed class ImportEndpointTests
                 "Date",
                 "Description",
                 AmountColumn: "Amount",
-                BalanceColumn: "Balance"));
+                BalanceColumn: "Balance"), checking.Id);
 
         var previewResponse = await client.PostAsJsonAsync(
             $"/organizations/{organizationId}/imports/csv/preview",
@@ -99,6 +147,7 @@ public sealed class ImportEndpointTests
         await using var factory = CreateFactory(repositories);
         using var client = factory.CreateClient();
         var organizationId = await CreateOrganizationAsync(client);
+        var checking = await CreateAccountAsync(client, organizationId, "Checking", "Asset");
         var request = new CsvImportApiRequest(
             "PayPal",
             "paypal.csv",
@@ -112,7 +161,7 @@ public sealed class ImportEndpointTests
                 "Name",
                 AmountColumn: "Net",
                 SourceTransactionIdColumn: "Transaction ID",
-                CurrencyColumn: "Currency"));
+                CurrencyColumn: "Currency"), checking.Id);
 
         var response = await client.PostAsJsonAsync(
             $"/organizations/{organizationId}/imports/csv",
@@ -139,6 +188,7 @@ public sealed class ImportEndpointTests
         await using var factory = CreateFactory(repositories);
         using var client = factory.CreateClient();
         var organizationId = await CreateOrganizationAsync(client);
+        var checking = await CreateAccountAsync(client, organizationId, "Checking", "Asset");
         var category = await CreateAccountAsync(
             client,
             organizationId,
@@ -165,7 +215,7 @@ public sealed class ImportEndpointTests
                 new CsvColumnMappingRequest(
                     "Date",
                     "Description",
-                    AmountColumn: "Amount")));
+                    AmountColumn: "Amount"), checking.Id));
         var importResult = await importResponse.Content.ReadFromJsonAsync<CsvImportResultResponse>();
         var transactions = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
             $"/organizations/{organizationId}/imports/transactions");
@@ -189,6 +239,7 @@ public sealed class ImportEndpointTests
         await using var factory = CreateFactory(repositories);
         using var client = factory.CreateClient();
         var organizationId = await CreateOrganizationAsync(client);
+        var checking = await CreateAccountAsync(client, organizationId, "Checking", "Asset");
         var category = await CreateAccountAsync(
             client,
             organizationId,
@@ -207,7 +258,7 @@ public sealed class ImportEndpointTests
                 new CsvColumnMappingRequest(
                     "Date",
                     "Description",
-                    AmountColumn: "Amount")));
+                    AmountColumn: "Amount"), checking.Id));
         var pending = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
             $"/organizations/{organizationId}/imports/transactions?status=pending");
 
@@ -249,7 +300,7 @@ public sealed class ImportEndpointTests
                 new CsvColumnMappingRequest(
                     "Date",
                     "Description",
-                    AmountColumn: "Amount")));
+                    AmountColumn: "Amount"), checking.Id));
         var pending = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
             $"/organizations/{organizationId}/imports/transactions?status=pending");
         await client.PostAsJsonAsync(

@@ -22,6 +22,8 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         {
             AccountingException accounting => accounting.Message,
             PostgresException { SqlState: "TB001" } => "The accounting period is closed. Choose a later date.",
+            PostgresException { ConstraintName: "ux_imported_transactions_account_fingerprint" } =>
+                "Another import added a matching transaction. Preview and retry this file.",
             PostgresException { ConstraintName: "one_reversal" } => "That adjustment has already been reversed.",
             _ => null
         };

@@ -4,6 +4,7 @@ public interface IImportRepository
 {
     Task<IReadOnlySet<string>> FindExistingFingerprintsAsync(
         Guid organizationId,
+        Guid? sourceAccountId,
         IReadOnlyCollection<string> fingerprints,
         CancellationToken cancellationToken = default);
 

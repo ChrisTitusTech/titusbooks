@@ -17,4 +17,5 @@ public sealed record ImportedTransactionSummary(
     string Currency,
     string Status,
     Guid? CategoryAccountId,
-    Guid? MatchedRuleId);
+    Guid? MatchedRuleId,
+    Guid? SourceAccountId = null);

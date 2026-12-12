@@ -16,6 +16,9 @@ public sealed partial class ImportInboxItemViewModel : ObservableObject
     [ObservableProperty]
     private string? categoryName;
 
+    [ObservableProperty]
+    private string? sourceAccountName;
+
     public ImportedTransactionSummary Transaction { get; }
 
     public Guid Id => Transaction.Id;

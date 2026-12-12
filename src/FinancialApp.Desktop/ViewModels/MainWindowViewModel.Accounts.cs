@@ -250,7 +250,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ActiveAccounts));
         foreach (var row in ImportedTransactions)
         {
-            row.CategoryName = CategoryName(row.Transaction);
+            SetImportAccountNames(row);
         }
 
         RefreshTransactionAccountOptions();
