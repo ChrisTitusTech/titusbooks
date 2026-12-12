@@ -1,5 +1,11 @@
 Unicode true
 Name "TitusBooks"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "LegalCopyright" "Copyright (c) TitusBooks contributors"
+VIAddVersionKey "ProductName" "TitusBooks"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "TitusBooks desktop installer"
+VIAddVersionKey "FileVersion" "${VERSION}"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\TitusBooks"
 RequestExecutionLevel user

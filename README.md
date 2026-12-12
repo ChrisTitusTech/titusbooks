@@ -186,10 +186,10 @@ The cutoff is inclusive. A stale expected date or blank reason aborts the change
 Build on Linux with Bash and .NET SDK 10. Install RPM build tools for Linux, NSIS for Windows and zip for macOS. Use the desired version in place of the example. These commands create self-contained, unsigned packages in the ignored `artifacts/packages/` directory. Local settings are excluded.
 
 ```bash
-deploy/desktop/package.sh linux-x64 0.1.0
-deploy/desktop/package.sh win-x64 0.1.0
-deploy/desktop/package.sh osx-arm64 0.1.0
-deploy/desktop/package.sh osx-x64 0.1.0
+deploy/desktop/package.sh linux-x64 0.2.0
+deploy/desktop/package.sh win-x64 0.2.0
+deploy/desktop/package.sh osx-arm64 0.2.0
+deploy/desktop/package.sh osx-x64 0.2.0
 ```
 
 Before distribution, verify licensing, sign the installer and RPM, and sign and notarize each Mac app. Verify the package on the target OS. Launch TitusBooks, select the API in Settings, restart, select a test company and run a report.
