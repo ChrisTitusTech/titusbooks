@@ -25,13 +25,19 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
 
+### Posting imported transactions
+
+In **Imports > Review inbox**, categorize rows in **Pending**, then open **Ready to post**. Check individual boxes or use **Select all** for the current view. Highlighting a row alone does not select it for posting. Review the number on **Post selected** before clicking. In mixed views, only checked, categorized rows are submitted. Review any skipped rows separately.
+
+Successful posts leave **Ready to post** and appear in **Posted**. Use **More > All** for the full history. If posting cannot be confirmed, check **Posted** and refresh before retrying.
+
 ### Categorizing similar transactions
 
 Check one or more rows, choose a category, then select **Categorize + similar**. The inbox reports how many checked and additional rows changed. Only checked rows can be explicitly recategorized. Other rows must be pending and uncategorized.
 
 Matches use the same company, source, account, currency, transaction kind and money direction. Merchant descriptions ignore case and extra spaces. Bank of America ACH descriptions retain the merchant and purpose but ignore changing trace IDs. Dates and amounts can differ. Review transfers, refunds and reversals separately.
 
-Select one row and a category, then choose **Create + apply rule** to categorize matching pending rows now and remember the category for future imports. Checked rows take precedence over the highlighted row. Switch to **Categorized** to review the results.
+Select one row and a category, then choose **Create + apply rule** to categorize matching pending rows now and remember the category for future imports. Checked rows take precedence over the highlighted row. Switch to **Ready to post** to review the results.
 
 Future imports reuse consistent category history. Explicit rules take priority. Conflicting history leaves new rows pending. Categorizing never posts journal entries.
 
@@ -45,7 +51,7 @@ Open **Imports > Rules** to search by name, condition or category and filter act
 
 Import the Bank of America and PayPal CSVs in either order using the Checking and PayPal Balance accounts. TitusBooks checks pending rows for opposite amounts in the same currency within five calendar days. A unique pair with a PayPal bank descriptor or transaction reference is matched automatically. The PayPal transfer is categorized against Checking, the bank copy becomes a duplicate, and the merchant purchase stays separate. Matching never posts a journal entry.
 
-In **Review inbox**, use the Status filter.
+In **Review inbox**, select **More** and choose a filter.
 
 - **Matched Transfers** shows both sides of new matches and previously posted transfers. Check only the categorized PayPal side to post. Before posting, check either side and choose **Undo match** to return both to Pending for manual review.
 - **Possible Transfers** shows repeated amounts and weaker evidence. Compare dates, descriptions and amounts, then check the two corresponding rows and choose **Match pair**. An undone pair can be confirmed again here.

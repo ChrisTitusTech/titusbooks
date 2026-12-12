@@ -38,5 +38,12 @@ public sealed partial class ImportInboxItemViewModel : ObservableObject
 
     public string Status => Transaction.Status;
 
+    public bool IsReady => Status == "categorized" && CategoryAccountId != null;
+
+    public bool CanSelect => Status is "pending" or "categorized"
+        || (Status == "duplicate" && Transaction.Transfer?.State == "matched");
+
+    public string StatusLabel => IsReady ? "Ready" : Status;
+
     public Guid? CategoryAccountId => Transaction.CategoryAccountId;
 }

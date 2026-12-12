@@ -218,14 +218,18 @@
             </Grid>
         </TabItem>
         <TabItem FontSize="15" FontWeight="SemiBold" Header="Review inbox">
-            <Grid RowDefinitions="Auto,Auto,31,*"
-                  RowSpacing="8">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                    <TextBlock Text="{Binding WorkspaceMessage}" TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="{Binding WorkspaceMessage}"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               Foreground="#172033"/>
+            <Grid RowDefinitions="Auto,Auto,Auto,31,*" RowSpacing="6" IsEnabled="{Binding !PostingImports}">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TabControl SelectedIndex="{Binding InboxTab, Mode=TwoWay}" Padding="0">
+                            <TabItem Header="Pending" FontSize="13"/>
+                            <TabItem Header="Ready to post" FontSize="13"/>
+                            <TabItem Header="Posted" FontSize="13"/>
+                            <TabItem Header="More" FontSize="13"/>
+                        </TabControl>
+                        <ComboBox IsVisible="{Binding ShowMoreFilters}" Width="185" ItemsSource="{Binding MoreFilters}"
+                                  SelectedItem="{Binding MoreFilter}"/>
+                    </StackPanel>
                     <Button Grid.Column="1" IsVisible="{Binding ShowMatchTransfer}"
                             Content="Match pair" Command="{Binding MatchTransferCommand}"
                             ToolTip.Tip="Check both rows to categorize PayPal and exclude the checking duplicate."/>
@@ -239,13 +243,24 @@
                             Foreground="#087868"
                             BorderThickness="0"/>
                 </Grid>
-                <Grid Grid.Row="1" RowDefinitions="Auto,Auto" ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
-                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3">
-                        <TextBlock Text="Status" FontSize="12" Foreground="#475569"/>
-                        <ComboBox ItemsSource="{Binding ImportStatusFilters}"
-                                  SelectedItem="{Binding SelectedImportStatusFilter}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
+                <Border Grid.Row="1" Padding="10,6" CornerRadius="5" Classes="notice"
+                        Classes.error="{Binding InboxError}" Classes.success="{Binding InboxSuccess}">
+                    <Border.Styles>
+                        <Style Selector="Border.notice"><Setter Property="Background" Value="#E7EFF6"/></Style>
+                        <Style Selector="Border.notice.success"><Setter Property="Background" Value="#D7F4E8"/></Style>
+                        <Style Selector="Border.notice.error"><Setter Property="Background" Value="#FCE1DE"/></Style>
+                        <Style Selector="Border.notice.error TextBlock"><Setter Property="Foreground" Value="#8B2017"/></Style>
+                        <Style Selector="Border.notice.success TextBlock"><Setter Property="Foreground" Value="#075D48"/></Style>
+                    </Border.Styles>
+                    <Grid>
+                        <TextBlock IsVisible="{Binding !HasInboxNotice}" Text="{Binding SelectionHint}" TextWrapping="Wrap"/>
+                        <TextBlock IsVisible="{Binding HasInboxNotice}" Text="{Binding InboxNotice}"
+                                   TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="2" IsVisible="{Binding !IsPostedView}" RowDefinitions="Auto,Auto"
+                      ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" RowSpacing="5">
+                    <StackPanel Spacing="3">
                         <TextBlock Text="Category" FontSize="12" Foreground="#475569"/>
                         <ComboBox PlaceholderText="Choose category" ItemsSource="{Binding ActiveAccounts}"
                                   SelectedItem="{Binding SelectedImportCategory}">
@@ -256,14 +271,14 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                     </StackPanel>
-                    <Button Grid.Row="0" Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+                    <Button Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
                             Command="{Binding CreateRuleFromSelectedImportCommand}"
                             Content="Create + apply rule"
                             ToolTip.Tip="Apply to matching pending transactions and future imports. Existing categories stay unchanged."
                             Background="White"
                             Foreground="#087868"
                             BorderBrush="#87B7C9"/>
-                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Spacing="3">
+                    <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
                         <TextBlock Text="Posting account" FontSize="12" Foreground="#475569"/>
                         <TextBox IsVisible="{Binding !NeedsLegacyAccount}" IsReadOnly="True"
                                  Text="{Binding InboxPostingAccounts, Mode=OneWay}"
@@ -278,15 +293,19 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                     </StackPanel>
-                    <Button Grid.Row="0" Grid.Column="3" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
+                    <Button Grid.Row="0" Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
                             Command="{Binding CategorizeSelectedImportsCommand}"
                             Content="Categorize + similar"
                             ToolTip.Tip="Apply to checked rows and similar uncategorized transactions in the same account."/>
-                    <Button Grid.Row="1" Grid.Column="3" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Select all" VerticalAlignment="Bottom"
+                              IsEnabled="{Binding CanSelectAll}" IsChecked="{Binding AllChecked, Mode=OneWay}"
+                              Command="{Binding ToggleAllImportsCommand}"
+                              ToolTip.Tip="Check or clear all selectable rows in this view."/>
+                    <Button Grid.Row="1" Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
                             Command="{Binding PostSelectedImportsCommand}"
-                            Content="Post selected"/>
+                            IsEnabled="{Binding CanPostSelected}" Content="{Binding PostLabel}"/>
                 </Grid>
-                <Border Grid.Row="2"
+                <Border Grid.Row="3"
                         Background="#E5EDF3"
                         BorderBrush="#CBD5E1"
                         BorderThickness="1">
@@ -302,7 +321,7 @@
                         <TextBlock Grid.Column="6" Text="Status" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155"/>
                     </Grid>
                 </Border>
-                <ListBox Grid.Row="3"
+                <ListBox Grid.Row="4"
                          Background="White"
                          BorderBrush="#CBD5E1"
                          SelectedItem="{Binding HighlightedImport, Mode=TwoWay}"
@@ -312,7 +331,7 @@
                             <Grid Margin="8,4"
                                   ColumnDefinitions="32,90,2*,*,110,44,85,*"
                                   ColumnSpacing="8">
-                                <CheckBox IsChecked="{Binding IsSelected}"/>
+                                <CheckBox IsVisible="{Binding CanSelect}" IsChecked="{Binding IsSelected}"/>
                                 <TextBlock Grid.Column="1" Text="{Binding PostedDate}" Foreground="#334155"/>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" Foreground="#172033"/>
@@ -329,11 +348,13 @@
                                 <TextBlock Grid.Column="3" Text="{Binding CategoryName}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="5" Text="{Binding Transaction.Currency}"/>
                                 <TextBlock Grid.Column="7" Text="{Binding SourceAccountName}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Grid.Column="6" Text="{Binding Status}" Foreground="#475569"/>
+                                <TextBlock Grid.Column="6" Text="{Binding StatusLabel}" Foreground="#475569"/>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                <TextBlock Grid.Row="4" Text="{Binding EmptyInboxMessage}" HorizontalAlignment="Center"
+                           Margin="8,28" IsHitTestVisible="False" Foreground="#475569"/>
             </Grid>
         </TabItem>
         <TabItem FontSize="15" FontWeight="SemiBold" Header="Rules">

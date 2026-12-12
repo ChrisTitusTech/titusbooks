@@ -70,9 +70,6 @@ public sealed partial class MainWindowViewModel
     private int importSkippedCount;
 
     [ObservableProperty]
-    private string selectedImportStatusFilter = "Pending";
-
-    [ObservableProperty]
     private AccountSummary? selectedImportCategory;
 
     [ObservableProperty]
@@ -109,19 +106,6 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<ImportInboxItemViewModel> ImportedTransactions { get; } = [];
 
     public ObservableCollection<AccountSummary> ImportPostingAccountOptions { get; } = [];
-
-    public IReadOnlyList<string> ImportStatusFilters { get; } =
-    [
-        "All",
-        "Pending",
-        "Categorized",
-        "Matched Transfers",
-        "Possible Transfers",
-        "Refunds and Reversals",
-        "Posted",
-        "Ignored",
-        "Duplicate"
-    ];
 
     [RelayCommand]
     public async Task ChooseImportFileAsync()
@@ -263,16 +247,11 @@ public sealed partial class MainWindowViewModel
             }
 
             ImportTab = 1;
-            WorkspaceMessage =
-                $"Import complete: {result.MatchedTransferCount} transfers matched, {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
-            if (SelectedImportStatusFilter != "All" && CurrentPage == NavigationPage.Imports)
-            {
-                SelectedImportStatusFilter = "All";
-            }
-            else
-            {
-                await LoadImportedTransactionsAsync();
-            }
+            var target = result.PendingCount == 0 && result.CategorizedCount > 0 ? 1 : 0;
+            if (InboxTab == target) await LoadImportedTransactionsAsync();
+            else InboxTab = target;
+            if (!InboxError)
+                NotifyInbox($"Import complete. {result.MatchedTransferCount} transfers matched, {result.PendingCount} pending, {result.CategorizedCount} ready to post, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.");
         }
         catch (Exception exception) when (IsApiError(exception))
         {
@@ -281,11 +260,18 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    public async Task LoadImportedTransactionsAsync()
+    public Task LoadImportedTransactionsAsync()
+    {
+        ResetInboxNotice();
+        return ReloadInboxAsync();
+    }
+
+    private async Task ReloadInboxAsync()
     {
         var organization = SelectedOrganization;
         var loadVersion = Interlocked.Increment(ref importLoadVersion);
         ClearInbox();
+        EmptyInboxMessage = "";
         if (apiClient is null || organization is null)
         {
             return;
@@ -314,12 +300,23 @@ public sealed partial class MainWindowViewModel
                 row.PropertyChanged += OnInboxRowChanged;
                 ImportedTransactions.Add(row);
             }
+            UpdateInboxSelection();
+            if (ImportedTransactions.Count == 0)
+            {
+                EmptyInboxMessage = InboxTab switch
+                {
+                    0 => "No pending transactions. Check Ready to post for categorized rows.",
+                    1 => "Nothing ready to post. Categorize transactions in Pending first.",
+                    2 => "No posted transactions yet.",
+                    _ => "No transactions in this view."
+                };
+            }
         }
         catch (Exception exception) when (IsApiError(exception))
         {
             if (loadVersion == importLoadVersion)
             {
-                ShowError(exception);
+                ShowInboxError(exception);
             }
         }
     }
@@ -329,13 +326,13 @@ public sealed partial class MainWindowViewModel
     {
         if (apiClient is null || SelectedOrganization is null)
         {
-            WorkspaceMessage = "Select an organization first.";
+            NotifyInbox("Select an organization first.", true);
             return;
         }
 
         if (SelectedImportCategory is null)
         {
-            WorkspaceMessage = "Select a category first.";
+            NotifyInbox("Select a category first.", true);
             return;
         }
 
@@ -345,7 +342,7 @@ public sealed partial class MainWindowViewModel
             .ToList();
         if (selectedIds.Count == 0)
         {
-            WorkspaceMessage = "Select at least one imported transaction.";
+            NotifyInbox("Select at least one imported transaction.", true);
             return;
         }
 
@@ -358,14 +355,13 @@ public sealed partial class MainWindowViewModel
                     selectedIds,
                     SelectedImportCategory.Id));
             var similar = result.CategorizedCount - selectedIds.Count;
-            WorkspaceMessage = similar > 0
-                ? $"Categorized {selectedIds.Count} selected and {similar} similar transactions as {category.Name}."
-                : $"Categorized {selectedIds.Count} selected as {category.Name}.";
-            await LoadImportedTransactionsAsync();
+            var detail = similar > 0 ? $" and {similar} similar" : "";
+            NotifyInbox($"Categorized {selectedIds.Count} selected{detail} as {category.Name}. See Ready to post.");
+            await ReloadInboxAsync();
         }
         catch (Exception exception) when (IsApiError(exception))
         {
-            ShowError(exception);
+            ShowInboxError(exception);
         }
     }
 
@@ -377,13 +373,13 @@ public sealed partial class MainWindowViewModel
     {
         if (apiClient is null || SelectedOrganization is null)
         {
-            WorkspaceMessage = "Select an organization first.";
+            NotifyInbox("Select an organization first.", true);
             return;
         }
 
         if (SelectedImportCategory is null)
         {
-            WorkspaceMessage = "Select a category for the rule.";
+            NotifyInbox("Select a category for the rule.", true);
             return;
         }
 
@@ -396,7 +392,7 @@ public sealed partial class MainWindowViewModel
         }
         if (selected.Count != 1)
         {
-            WorkspaceMessage = "Select exactly one imported transaction to create a rule.";
+            NotifyInbox("Select exactly one imported transaction to create a rule.", true);
             return;
         }
 
@@ -411,14 +407,14 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            WorkspaceMessage = result.CategorizedCount == 0
+            NotifyInbox(result.CategorizedCount == 0
                 ? $"Rule saved for {category.Name}. No pending matches."
-                : $"Rule saved. Categorized {result.CategorizedCount} as {category.Name}. See Categorized.";
-            await LoadImportedTransactionsAsync();
+                : $"Rule saved. Categorized {result.CategorizedCount} as {category.Name}. See Ready to post.");
+            await ReloadInboxAsync();
         }
         catch (Exception exception) when (IsApiError(exception))
         {
-            ShowError(exception);
+            ShowInboxError(exception);
         }
     }
 
@@ -436,8 +432,9 @@ public sealed partial class MainWindowViewModel
 
     private void OnInboxRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ImportInboxItemViewModel.IsSelected))
+        if (!selectingAll && args.PropertyName == nameof(ImportInboxItemViewModel.IsSelected))
         {
+            ResetInboxNotice();
             UpdateInboxSelection();
         }
     }
@@ -445,7 +442,8 @@ public sealed partial class MainWindowViewModel
     private void UpdateInboxSelection()
     {
         var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
-        var sources = selected.DistinctBy(row => row.Transaction.SourceAccountId).ToList();
+        var ready = selected.Where(row => row.IsReady).ToList();
+        var sources = (ready.Count > 0 ? ready : selected).DistinctBy(row => row.Transaction.SourceAccountId).ToList();
         OnPropertyChanged(nameof(ShowMatchTransfer));
         OnPropertyChanged(nameof(ShowUndoTransfer));
         NeedsLegacyAccount = sources.Count == 1 && sources[0].Transaction.SourceAccountId is null;
@@ -457,6 +455,7 @@ public sealed partial class MainWindowViewModel
         InboxPostingAccounts = sources.Count == 0 ? "Select transactions"
             : sources.Any(row => row.Transaction.SourceAccountId is null) ? "Select unassigned rows separately"
             : string.Join(", ", sources.Select(row => row.SourceAccountName));
+        UpdatePostingSelection(selected.Count, ready);
     }
 
     public bool ShowMatchTransfer => SelectedImportStatusFilter == "Possible Transfers"
@@ -481,7 +480,7 @@ public sealed partial class MainWindowViewModel
         var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            WorkspaceMessage = "Check both rows of a possible transfer.";
+            NotifyInbox("Check both rows of a possible transfer.", true);
             return;
         }
         var first = selected[0];
@@ -491,7 +490,7 @@ public sealed partial class MainWindowViewModel
             if (first.Transaction.Transfer?.State != "matched" || peer is null || selected.Count > 2
                 || (selected.Count == 2 && selected[1].Id != peer))
             {
-                WorkspaceMessage = "Check one unposted match to undo it. Posted transfers are read-only.";
+                NotifyInbox("Check one unposted match to undo it. Posted transfers are read-only.", true);
                 return;
             }
         }
@@ -499,7 +498,7 @@ public sealed partial class MainWindowViewModel
         {
             if (selected.Count != 2 || selected.Any(row => row.Transaction.Transfer?.State != "possible"))
             {
-                WorkspaceMessage = "Check one possible PayPal transfer and its matching checking row.";
+                NotifyInbox("Check one possible PayPal transfer and its matching checking row.", true);
                 return;
             }
 
@@ -513,68 +512,13 @@ public sealed partial class MainWindowViewModel
             {
                 return;
             }
-            await LoadImportedTransactionsAsync();
-            WorkspaceMessage = undo ? "Match undone. Both rows are pending."
-                : "Transfer categorized. Checking duplicate excluded. Review the PayPal row before posting.";
+            NotifyInbox(undo ? "Match undone. Both rows are pending."
+                : "Transfer categorized. Checking duplicate excluded. Review the PayPal row in Ready to post.");
+            await ReloadInboxAsync();
         }
         catch (Exception exception) when (IsApiError(exception))
         {
-            ShowError(exception);
-        }
-    }
-
-    [RelayCommand]
-    public async Task PostSelectedImportsAsync()
-    {
-        if (apiClient is null || SelectedOrganization is null)
-        {
-            WorkspaceMessage = "Select an organization first.";
-            return;
-        }
-
-        var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
-        if (selected.Count == 0 || selected.Any(row => row.Status != "categorized"))
-        {
-            WorkspaceMessage = "Select only categorized transactions to post.";
-            return;
-        }
-
-        if (selected.Any(row => row.Transaction.SourceAccountId is null) && !NeedsLegacyAccount)
-        {
-            WorkspaceMessage = "Post unassigned rows separately and choose their posting account.";
-            return;
-        }
-
-        if (NeedsLegacyAccount && LegacyPostingAccount is null)
-        {
-            WorkspaceMessage = "Choose a posting account for these unassigned rows.";
-            return;
-        }
-
-        try
-        {
-            var result = await apiClient.PostImportedTransactionsAsync(
-                SelectedOrganization.Id,
-                new PostImportedTransactionsCommand(
-                    selected.Select(row => row.Id).ToList(),
-                    NeedsLegacyAccount ? LegacyPostingAccount?.Id : null));
-            ClearReport();
-            ClearLedger();
-            await LoadRegisterAsync();
-            WorkspaceMessage = $"{result.PostedCount} imported transaction(s) posted.";
-            await LoadImportedTransactionsAsync();
-        }
-        catch (Exception exception) when (IsApiError(exception))
-        {
-            ShowError(exception);
-        }
-    }
-
-    partial void OnSelectedImportStatusFilterChanged(string value)
-    {
-        if (CurrentPage == NavigationPage.Imports)
-        {
-            _ = LoadImportedTransactionsAsync();
+            ShowInboxError(exception);
         }
     }
 

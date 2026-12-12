@@ -413,7 +413,7 @@ public sealed class WorkspaceTests
         await model.PreviewImportAsync();
         await model.ImportCsvAsync();
         Assert.Equal(1, imports);
-        Assert.Equal("All", model.SelectedImportStatusFilter);
+        Assert.Equal("Pending", model.SelectedImportStatusFilter);
         Assert.False(model.ImportCsvCommand.CanExecute(null));
     }
 
