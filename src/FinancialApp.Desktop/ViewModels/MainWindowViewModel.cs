@@ -11,6 +11,19 @@ namespace FinancialApp.Desktop.ViewModels;
 
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
+    private static bool IsApiError(Exception exception) =>
+        exception is HttpRequestException or InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException;
+
+    private void ShowError(Exception exception)
+    {
+        WorkspaceMessage = exception switch
+        {
+            OperationCanceledException => "The request timed out. Refresh to verify the result before retrying.",
+            System.Text.Json.JsonException => "The API returned an invalid response. Check the API URL.",
+            _ => exception.Message
+        };
+    }
+
     private const string UnmappedColumn = "(Not mapped)";
 
     [ObservableProperty]
@@ -175,6 +188,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private decimal reconciliationDifference;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCompleteReconciliation))]
+    private bool hasReconciliationPreview;
+
+    public bool CanCompleteReconciliation => HasReconciliationPreview && ReconciliationDifference == 0;
+
     private readonly TitusBooksApiClient? apiClient;
     private readonly IReportFileSaver? reportFileSaver;
     private readonly IImportFilePicker? importFilePicker;
@@ -182,6 +201,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly int apiRequestTimeoutSeconds;
     private string? importCsvContent;
     private bool skipBalanceOnlyImportRows;
+    private int registerLoadVersion;
+    private int reportLoadVersion;
     private int accountLoadVersion;
     private int dashboardLoadVersion;
     private int importLoadVersion;
@@ -362,7 +383,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             {
                 await LoadImportedTransactionsAsync();
             }
-            else if (targetPage == NavigationPage.Reconciliation)
+            else if (targetPage == NavigationPage.Reconciliation && !string.IsNullOrWhiteSpace(ReconciliationStatementEndBalance))
             {
                 await LoadReconciliationAsync();
             }
@@ -373,7 +394,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public async Task InitializeAsync()
     {
         await LoadOrganizationsAsync();
-        await LoadDashboardAsync();
     }
 
     [RelayCommand]
@@ -404,7 +424,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             or IOException
             or UnauthorizedAccessException)
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -445,9 +465,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 DashboardExpenseCategories.Add(account);
             }
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            if (loadVersion == dashboardLoadVersion)
+            {
+                ShowError(exception);
+            }
         }
     }
 
@@ -462,15 +485,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         try
         {
-            Organizations.Clear();
             var organizations = await apiClient.ListOrganizationsAsync();
+            var selectedId = SelectedOrganization?.Id;
+            SelectedOrganization = null;
+            Organizations.Clear();
 
             foreach (var organization in organizations)
             {
                 Organizations.Add(organization);
             }
 
-            SelectedOrganization ??= Organizations.FirstOrDefault();
+            SelectedOrganization = Organizations.FirstOrDefault(item => item.Id == selectedId)
+                ?? Organizations.FirstOrDefault();
             if (SelectedOrganization is null)
             {
                 ClearAccountState();
@@ -480,9 +506,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 ? "Create an organization to start bookkeeping."
                 : "Organizations loaded.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -508,11 +534,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             SelectedOrganization = organization;
             NewOrganizationName = string.Empty;
             WorkspaceMessage = "Organization created.";
-            await LoadAccountsAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -549,7 +574,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
             ReplaceAccounts(accounts);
             SelectedAccount = Accounts.FirstOrDefault();
-            SelectedRegisterAccount ??= Accounts.FirstOrDefault();
+            SelectedRegisterAccount = Accounts.FirstOrDefault(account => account.Id == SelectedRegisterAccount?.Id)
+                ?? Accounts.FirstOrDefault(account => account.IsActive && account.AccountType == "Asset")
+                ?? Accounts.FirstOrDefault();
             SelectedImportCategory = Accounts.FirstOrDefault(account =>
                 account.IsActive
                 && account.AccountType is "Expense" or "Income");
@@ -558,9 +585,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             RefreshTransactionAccountOptions();
             WorkspaceMessage = "Accounts loaded.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            if (loadVersion == accountLoadVersion)
+            {
+                ShowError(exception);
+            }
         }
     }
 
@@ -581,9 +611,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 : $"Created {result.CreatedCount} default accounts.";
             await LoadAccountsAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -610,6 +640,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     NewAccountName.Trim(),
                     SelectedAccountType,
                     string.IsNullOrWhiteSpace(AccountSubtype) ? null : AccountSubtype.Trim()));
+            if (account.OrganizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
             Accounts.Add(account);
             SelectedAccount = account;
             SelectedRegisterAccount ??= account;
@@ -618,9 +653,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             AccountSubtype = string.Empty;
             WorkspaceMessage = "Account created.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -648,15 +683,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     NewAccountName.Trim(),
                     string.IsNullOrWhiteSpace(AccountSubtype) ? SelectedAccount.AccountSubtype : AccountSubtype.Trim()));
 
+            if (updatedAccount.OrganizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
             ReplaceAccount(updatedAccount);
             SelectedAccount = updatedAccount;
             NewAccountName = string.Empty;
             AccountSubtype = string.Empty;
             WorkspaceMessage = "Account updated.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -672,13 +712,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var deactivatedAccount = await apiClient.DeactivateAccountAsync(SelectedOrganization.Id, SelectedAccount.Id);
+            if (deactivatedAccount.OrganizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
             ReplaceAccount(deactivatedAccount);
             SelectedAccount = deactivatedAccount;
             WorkspaceMessage = "Account deactivated.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -697,7 +742,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        if (!DateOnly.TryParse(TransactionDate, CultureInfo.InvariantCulture, out var entryDate))
+        if (!DateOnly.TryParseExact(TransactionDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDate))
         {
             WorkspaceMessage = "Enter the date as YYYY-MM-DD.";
             return;
@@ -717,6 +762,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var memo = string.IsNullOrWhiteSpace(TransactionMemo) ? null : TransactionMemo.Trim();
+            var organizationId = SelectedOrganization.Id;
             var entry = SelectedTransactionType switch
             {
                 "Income" => await apiClient.PostIncomeAsync(
@@ -730,20 +776,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     new PostExpenseCommand(entryDate, SelectedFromAccount.Id, SelectedToAccount.Id, amount, memo))
             };
 
+            if (organizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
+            ClearReport();
             TransactionAmount = string.Empty;
             TransactionMemo = string.Empty;
             WorkspaceMessage = $"Transaction posted. Journal entry {entry.Id}.";
             await LoadRegisterAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
     [RelayCommand]
     public async Task LoadRegisterAsync()
     {
+        var loadVersion = Interlocked.Increment(ref registerLoadVersion);
         if (apiClient is null || SelectedOrganization is null || SelectedRegisterAccount is null)
         {
             RegisterEntries.Clear();
@@ -755,18 +808,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             RegisterEntries.Clear();
             var entries = await apiClient.ListRegisterAsync(SelectedOrganization.Id, SelectedRegisterAccount.Id);
 
+            if (loadVersion != registerLoadVersion)
+            {
+                return;
+            }
+
             foreach (var entry in entries)
             {
                 RegisterEntries.Add(entry);
             }
-
-            WorkspaceMessage = RegisterEntries.Count == 0
-                ? "No register entries for the selected account."
-                : "Register loaded.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            if (loadVersion == registerLoadVersion)
+            {
+                ShowError(exception);
+            }
         }
     }
 
@@ -780,23 +837,36 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         try
         {
-            ReportRows.Clear();
-
+            ClearReport();
+            var version = reportLoadVersion;
             switch (SelectedReport)
             {
                 case "Expenses by Category":
-                    DisplayBreakdown(
-                        await apiClient!.GetExpensesByCategoryAsync(organizationId, startDate, endDate),
-                        "Expenses");
+                    var expenses = await apiClient!.GetExpensesByCategoryAsync(organizationId, startDate, endDate);
+                    if (version != reportLoadVersion)
+                    {
+                        return;
+                    }
+
+                    DisplayBreakdown(expenses, "Expenses");
                     break;
                 case "Income by Source":
-                    DisplayBreakdown(
-                        await apiClient!.GetIncomeBySourceAsync(organizationId, startDate, endDate),
-                        "Income");
+                    var income = await apiClient!.GetIncomeBySourceAsync(organizationId, startDate, endDate);
+                    if (version != reportLoadVersion)
+                    {
+                        return;
+                    }
+
+                    DisplayBreakdown(income, "Income");
                     break;
                 default:
-                    DisplayProfitAndLoss(
-                        await apiClient!.GetProfitAndLossAsync(organizationId, startDate, endDate));
+                    var report = await apiClient!.GetProfitAndLossAsync(organizationId, startDate, endDate);
+                    if (version != reportLoadVersion)
+                    {
+                        return;
+                    }
+
+                    DisplayProfitAndLoss(report);
                     break;
             }
 
@@ -804,9 +874,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 ? "The selected report has no activity for this date range."
                 : $"{SelectedReport} loaded.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -839,9 +909,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
             WorkspaceMessage = saved ? "Report exported." : "Report export canceled.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or IOException)
+        catch (Exception exception) when (IsApiError(exception) || exception is IOException)
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -856,6 +926,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         try
         {
+            var organization = SelectedOrganization;
             var file = await importFilePicker.PickCsvAsync();
             if (file is null)
             {
@@ -864,6 +935,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             }
 
             var headers = await apiClient.ReadCsvHeadersAsync(file.Content);
+            if (organization != SelectedOrganization)
+            {
+                return;
+            }
+
             importCsvContent = file.Content;
             ImportFileName = file.FileName;
             ReplaceCsvHeaders(headers);
@@ -874,9 +950,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ImportSkippedCount = 0;
             WorkspaceMessage = $"Loaded {file.FileName}. Map the columns, then preview.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or IOException)
+        catch (Exception exception) when (IsApiError(exception) || exception is IOException)
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -891,6 +967,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var preview = await apiClient!.PreviewCsvImportAsync(organizationId, command);
+            if (organizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
             ImportPreviewRows.Clear();
             foreach (var row in preview.Rows)
             {
@@ -903,9 +984,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             WorkspaceMessage =
                 $"Preview ready: {preview.ValidCount} valid, {preview.SkippedCount} skipped, {preview.ErrorCount} errors.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -920,13 +1001,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var result = await apiClient!.ImportCsvAsync(organizationId, command);
+            if (organizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
             WorkspaceMessage =
                 $"Import complete: {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
             await LoadImportedTransactionsAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -962,9 +1048,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 ImportedTransactions.Add(new ImportInboxItemViewModel(transaction));
             }
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            if (loadVersion == importLoadVersion)
+            {
+                ShowError(exception);
+            }
         }
     }
 
@@ -995,18 +1084,19 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         try
         {
+            var category = SelectedImportCategory;
             await apiClient.CategorizeImportedTransactionsAsync(
                 SelectedOrganization.Id,
                 new CategorizeImportedTransactionsCommand(
                     selectedIds,
                     SelectedImportCategory.Id));
             WorkspaceMessage =
-                $"{selectedIds.Count} imported transaction(s) categorized as {SelectedImportCategory.Name}.";
+                $"{selectedIds.Count} imported transaction(s) categorized as {category.Name}.";
             await LoadImportedTransactionsAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -1047,9 +1137,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     SelectedImportCategory.Id));
             WorkspaceMessage = $"Rule '{rule.Name}' created for future imports.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
@@ -1086,24 +1176,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     selectedIds,
                     SelectedImportPostingAccount.Id,
                     SelectedImportFeeAccount?.Id));
+            ClearReport();
+            await LoadRegisterAsync();
             WorkspaceMessage = $"{result.PostedCount} imported transaction(s) posted.";
             await LoadImportedTransactionsAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
     [RelayCommand]
     public async Task LoadReconciliationAsync()
     {
-        var loadVersion = Interlocked.Increment(ref reconciliationLoadVersion);
+        InvalidateReconciliation();
+        var loadVersion = reconciliationLoadVersion;
         if (!TryCreateReconciliationCommand(out var organizationId, out var accountId, out var command))
         {
-            ReconciliationTransactions.Clear();
-            ReconciliationClearedBalance = 0;
-            ReconciliationDifference = 0;
             return;
         }
 
@@ -1123,11 +1213,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 ? "Reconciliation is balanced and ready to complete."
                 : $"Reconciliation difference: {preview.Difference:C}.";
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
             if (loadVersion == reconciliationLoadVersion)
             {
-                WorkspaceMessage = exception.Message;
+                ShowError(exception);
             }
         }
     }
@@ -1135,34 +1225,40 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     public async Task CompleteReconciliationAsync()
     {
-        if (!TryCreateReconciliationCommand(out var organizationId, out var accountId, out var command))
+        if (!CanCompleteReconciliation
+            || !TryCreateReconciliationCommand(out var organizationId, out var accountId, out var command))
         {
             return;
         }
 
         try
         {
+            var version = reconciliationLoadVersion;
             var completed = await apiClient!.CompleteReconciliationAsync(
                 organizationId,
                 accountId,
                 command);
+            if (version != reconciliationLoadVersion)
+            {
+                return;
+            }
+
             DisplayReconciliation(completed);
+            HasReconciliationPreview = false;
             WorkspaceMessage = "Reconciliation completed.";
-            await LoadReconciliationAsync();
         }
-        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException)
+        catch (Exception exception) when (IsApiError(exception))
         {
-            WorkspaceMessage = exception.Message;
+            ShowError(exception);
         }
     }
 
     partial void OnSelectedOrganizationChanged(OrganizationSummary? value)
     {
         OnPropertyChanged(nameof(PageTitle));
-
+        ClearAccountState();
         if (value is null)
         {
-            ClearAccountState();
             return;
         }
 
@@ -1174,10 +1270,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         else if (CurrentPage == NavigationPage.Imports)
         {
             _ = LoadImportedTransactionsAsync();
-        }
-        else if (CurrentPage == NavigationPage.Reconciliation)
-        {
-            _ = LoadReconciliationAsync();
         }
     }
 
@@ -1217,7 +1309,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnSelectedReconciliationAccountChanged(AccountSummary? value)
     {
-        if (CurrentPage == NavigationPage.Reconciliation)
+        ResetReconciliation();
+        if (CurrentPage == NavigationPage.Reconciliation && value is not null
+            && !string.IsNullOrWhiteSpace(ReconciliationStatementEndBalance))
         {
             _ = LoadReconciliationAsync();
         }
@@ -1234,7 +1328,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             }
             catch (InvalidOperationException exception)
             {
-                WorkspaceMessage = exception.Message;
+                ShowError(exception);
             }
         }
     }
@@ -1273,8 +1367,21 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void ClearAccountState()
     {
+        Interlocked.Increment(ref accountLoadVersion);
+        Interlocked.Increment(ref registerLoadVersion);
         Accounts.Clear();
         RegisterEntries.Clear();
+        TransactionAmount = string.Empty;
+        TransactionMemo = string.Empty;
+        NewAccountName = string.Empty;
+        AccountSubtype = string.Empty;
+        importCsvContent = null;
+        ImportFileName = null;
+        CsvHeaders.Clear();
+        ImportPreviewRows.Clear();
+        ImportValidCount = ImportErrorCount = ImportSkippedCount = 0;
+        DefaultImportCurrency = SelectedOrganization?.BaseCurrency ?? "USD";
+        ReconciliationStatementEndBalance = string.Empty;
         SelectedAccount = null;
         SelectedFromAccount = null;
         SelectedToAccount = null;
@@ -1317,9 +1424,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return false;
         }
 
-        if (!DateOnly.TryParse(
+        if (!DateOnly.TryParseExact(
             ReconciliationStatementEndDate,
+            "yyyy-MM-dd",
             CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
             out var statementEndDate))
         {
             WorkspaceMessage = "Enter the statement ending date as YYYY-MM-DD.";
@@ -1346,6 +1455,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         return true;
     }
 
+    partial void OnReconciliationStatementEndDateChanged(string value) => ResetReconciliation();
+
+    partial void OnReconciliationStatementEndBalanceChanged(string value) => InvalidateReconciliation();
+
+    private void ResetReconciliation()
+    {
+        ReconciliationTransactions.Clear();
+        InvalidateReconciliation();
+    }
+
+    private void InvalidateReconciliation()
+    {
+        Interlocked.Increment(ref reconciliationLoadVersion);
+        HasReconciliationPreview = false;
+        ReconciliationClearedBalance = 0;
+        ReconciliationDifference = 0;
+    }
+
     private void DisplayReconciliation(ReconciliationPreviewSummary preview)
     {
         var selectedIds = ReconciliationTransactions
@@ -1362,11 +1489,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 item.IsCleared = true;
             }
 
+            item.PropertyChanged += (_, _) =>
+            {
+                InvalidateReconciliation();
+                WorkspaceMessage = "Selection changed. Calculate to update the difference.";
+            };
             ReconciliationTransactions.Add(item);
         }
 
         ReconciliationClearedBalance = preview.ClearedBalance;
         ReconciliationDifference = preview.Difference;
+        HasReconciliationPreview = true;
     }
 
     private void RefreshReconciliationAccountOptions()
@@ -1433,8 +1566,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return false;
         }
 
-        if (!DateOnly.TryParse(ReportStartDate, CultureInfo.InvariantCulture, out startDate)
-            || !DateOnly.TryParse(ReportEndDate, CultureInfo.InvariantCulture, out endDate))
+        if (!DateOnly.TryParseExact(ReportStartDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out startDate)
+            || !DateOnly.TryParseExact(ReportEndDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out endDate))
         {
             WorkspaceMessage = "Enter report dates as YYYY-MM-DD.";
             return false;
@@ -1481,14 +1614,24 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var largestAccount = report.Accounts.MaxBy(account => account.Amount);
         ReportPrimaryLabel = largestAccount is null ? "Largest account" : $"Largest: {largestAccount.AccountName}";
         ReportPrimaryAmount = largestAccount?.Amount ?? 0;
-        ReportSecondaryLabel = report.Accounts.Count == 0 ? "Average per account" : $"{report.Accounts.Count} accounts";
+        ReportSecondaryLabel = "Average per account";
         ReportSecondaryAmount = report.Accounts.Count == 0 ? 0 : report.Total / report.Accounts.Count;
         ReportResultLabel = "Report total";
         ReportResultAmount = report.Total;
     }
 
+    partial void OnSelectedReportChanged(string value) => ClearReport();
+
+    partial void OnReportStartDateChanged(string value) => ClearReport();
+
+    partial void OnReportEndDateChanged(string value) => ClearReport();
+
     private void ClearReport()
     {
+        Interlocked.Increment(ref reportLoadVersion);
+        ReportPrimaryLabel = "Total income";
+        ReportSecondaryLabel = "Total expenses";
+        ReportResultLabel = "Net income";
         ReportRows.Clear();
         ReportPrimaryAmount = 0;
         ReportSecondaryAmount = 0;

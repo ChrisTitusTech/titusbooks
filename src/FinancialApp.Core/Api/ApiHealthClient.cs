@@ -31,7 +31,7 @@ public sealed class ApiHealthClient
 
             return ApiHealthStatus.Unhealthy("API health response was not healthy.");
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or InvalidOperationException or System.Text.Json.JsonException)
         {
             return ApiHealthStatus.Unhealthy("API is unreachable.");
         }

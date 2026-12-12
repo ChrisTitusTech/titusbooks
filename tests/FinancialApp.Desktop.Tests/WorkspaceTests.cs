@@ -1,0 +1,86 @@
+using System.Net;
+using System.Net.Http.Json;
+using FinancialApp.Core.Api;
+using FinancialApp.Core.Application;
+using FinancialApp.Desktop.ViewModels;
+
+namespace FinancialApp.Desktop.Tests;
+
+public sealed class WorkspaceTests
+{
+    private static readonly DateOnly Date = new(2026, 6, 1);
+
+    [Fact]
+    public async Task SwitchingCompanyDiscardsDelayedReportAndDraft()
+    {
+        var pending = new TaskCompletionSource<HttpResponseMessage>();
+        using var client = Client(path => path.Contains("/reports/") ? pending.Task : Json(Array.Empty<AccountSummary>()));
+        var model = Workspace(client, NavigationPage.Reports);
+        model.TransactionAmount = "42";
+        var load = model.LoadReportAsync();
+
+        model.SelectedOrganization = Company();
+        pending.SetResult(Response(new ProfitAndLossReportSummary(
+            Date, Date, [new(Guid.NewGuid(), "Sales", 42m)], [], 42m, 0m, 42m)));
+        await load;
+
+        Assert.Empty(model.ReportRows);
+        Assert.Equal(0m, model.ReportResultAmount);
+        Assert.Empty(model.TransactionAmount);
+    }
+
+    [Fact]
+    public async Task SwitchingRegisterDiscardsPreviousAccountResponse()
+    {
+        var pending = new TaskCompletionSource<HttpResponseMessage>();
+        using var client = Client(path => path.EndsWith("/register") ? pending.Task : Json(Array.Empty<AccountSummary>()));
+        var model = Workspace(client, NavigationPage.Transactions);
+        model.SelectedRegisterAccount = Checking(model);
+        var refresh = model.LoadRegisterAsync();
+        model.SelectedRegisterAccount = null;
+        pending.SetResult(Response(new[] { new AccountRegisterEntrySummary(Guid.NewGuid(), Date, "Old", 1, 0, "Sales") }));
+        await refresh;
+
+        Assert.Empty(model.RegisterEntries);
+    }
+
+    [Fact]
+    public async Task ReconciliationRequiresFreshPreviewAfterSelectionOrAccountChanges()
+    {
+        var line = new ReconciliationTransactionSummary(Guid.NewGuid(), Guid.NewGuid(), Date, "Deposit", 10, 0, "Sales", false);
+        using var client = Client(path => path.EndsWith("/preview")
+            ? Json(new ReconciliationPreviewSummary(Guid.NewGuid(), Date, 0, 0, 0, [line]))
+            : Json(Array.Empty<AccountSummary>()));
+        var model = Workspace(client, NavigationPage.Accounts);
+        model.SelectedReconciliationAccount = Checking(model);
+        model.ReconciliationStatementEndBalance = "0";
+        await model.LoadReconciliationAsync();
+        Assert.True(model.CanCompleteReconciliation);
+
+        Assert.Single(model.ReconciliationTransactions).IsCleared = true;
+        Assert.False(model.CanCompleteReconciliation);
+        model.SelectedReconciliationAccount = Checking(model);
+        Assert.Empty(model.ReconciliationTransactions);
+    }
+
+    private static OrganizationSummary Company() => new(Guid.NewGuid(), "Example", "USD", 1, "cash");
+
+    private static AccountSummary Checking(MainWindowViewModel model) =>
+        new(Guid.NewGuid(), model.SelectedOrganization!.Id, "Checking", "Asset", null, "USD", true);
+
+    private static MainWindowViewModel Workspace(HttpClient client, NavigationPage page) =>
+        new(new AppSettings(), new TitusBooksApiClient(client)) { CurrentPage = page, SelectedOrganization = Company() };
+
+    private static HttpClient Client(Func<string, Task<HttpResponseMessage>> handle) =>
+        new(new Handler(handle)) { BaseAddress = new Uri("http://localhost") };
+
+    private static HttpResponseMessage Response<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
+
+    private static Task<HttpResponseMessage> Json<T>(T value) => Task.FromResult(Response(value));
+
+    private sealed class Handler(Func<string, Task<HttpResponseMessage>> handle) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => handle(request.RequestUri!.AbsolutePath);
+    }
+}

@@ -11,6 +11,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/FinancialApp.Api.Tests/FinancialApp.Api.Tests.csproj" />
     <Project Path="tests/FinancialApp.Core.Tests/FinancialApp.Core.Tests.csproj" />
+    <Project Path="tests/FinancialApp.Desktop.Tests/FinancialApp.Desktop.Tests.csproj" />
     <Project Path="tests/FinancialApp.Importers.Tests/FinancialApp.Importers.Tests.csproj" />
     <Project Path="tests/FinancialApp.Reports.Tests/FinancialApp.Reports.Tests.csproj" />
   </Folder>
