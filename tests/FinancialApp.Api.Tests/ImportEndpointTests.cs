@@ -272,6 +272,40 @@ public sealed class ImportEndpointTests
     }
 
     [Fact]
+    public async Task CategorizationCountsSimilarPendingRowsAndPreservesOtherCategories()
+    {
+        await using var factory = CreateFactory(new InMemoryRepositories());
+        using var client = factory.CreateClient();
+        var company = await CreateOrganizationAsync(client);
+        var bank = await CreateAccountAsync(client, company, "Bank", "Asset");
+        var old = await CreateAccountAsync(client, company, "Old", "Expense");
+        var category = await CreateAccountAsync(client, company, "New", "Expense");
+        var path = $"/organizations/{company}/imports";
+        (await client.PostAsJsonAsync($"/organizations/{company}/categorization-rules",
+            new CreateCategorizationRuleRequest("Prior classification", "amount", "amount_equals", "-10", old.Id, 10)))
+            .EnsureSuccessStatusCode();
+        var import = new CsvImportApiRequest("Generic CSV", "example.csv",
+            "Date,Description,Amount\n2026-04-01,Example store,-10",
+            new CsvColumnMappingRequest("Date", "Description", AmountColumn: "Amount"), bank.Id);
+        (await client.PostAsJsonAsync(path + "/csv", import)).EnsureSuccessStatusCode();
+        var original = Assert.Single((await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            path + "/transactions"))!);
+        Assert.Equal(old.Id, original.CategoryAccountId);
+        (await client.PostAsJsonAsync(path + "/csv", import with
+        {
+            CsvContent = "Date,Description,Amount\n2026-05-01,example STORE,-30\n2026-05-02,Example Store,-15"
+        })).EnsureSuccessStatusCode();
+        var rows = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(path + "/transactions");
+        var selected = rows!.Single(row => row.Amount == -30);
+        var response = await client.PostAsJsonAsync(path + "/transactions/categorize",
+            new CategorizeImportedTransactionsRequest([selected.Id], category.Id));
+        var count = await response.Content.ReadFromJsonAsync<FinancialApp.Core.Api.CategorizeImportedTransactionsResult>();
+        Assert.Equal(2, count!.CategorizedCount);
+        var saved = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(path + "/transactions");
+        Assert.All(saved!, row => Assert.Equal(row.Id == original.Id ? old.Id : category.Id, row.CategoryAccountId));
+    }
+
+    [Fact]
     public async Task ImportInbox_PostsSelectedTransactionsAndRemovesThemFromCategorizedInbox()
     {
         var repositories = new InMemoryRepositories();

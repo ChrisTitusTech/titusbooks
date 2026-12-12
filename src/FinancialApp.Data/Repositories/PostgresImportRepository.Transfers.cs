@@ -1,4 +1,5 @@
 using Dapper;
+using FinancialApp.Core.Categorization;
 using FinancialApp.Core.Imports;
 using Npgsql;
 
@@ -17,12 +18,6 @@ public sealed partial class PostgresImportRepository
         NpgsqlConnection connection, NpgsqlTransaction transaction, ImportBatch batch,
         IReadOnlyCollection<ImportedTransaction> added, CancellationToken token)
     {
-        if (!batch.Source.Equals("PayPal", StringComparison.OrdinalIgnoreCase)
-            && !batch.Source.Equals("Bank of America", StringComparison.OrdinalIgnoreCase))
-        {
-            return added.ToList();
-        }
-
         var inbox = await ReadInboxAsync(connection, transaction, batch.OrganizationId, token);
         var result = added.ToDictionary(t => t.Id);
         foreach (var row in inbox.Rows.Where(t => t.TransferPeerId != null &&
@@ -51,6 +46,22 @@ public sealed partial class PostgresImportRepository
                 };
             }
         }
+
+        // Review marks both possible and confirmed transfer candidates before using category history.
+        var assignments = SimilarTransactions.FromHistory(inbox.Review().ToList(), batch.Id);
+        foreach (var group in assignments.GroupBy(item => item.Value))
+        {
+            var applied = await ApplyPendingAsync(connection, transaction, batch.OrganizationId,
+                group.Select(item => item.Key).ToArray(), group.Key, token);
+            foreach (var id in applied)
+            {
+                result[id] = result[id] with
+                {
+                    CategoryAccountId = group.Key, Status = ImportedTransactionStatus.Categorized
+                };
+            }
+        }
+
         return result.Values.ToList();
     }
 

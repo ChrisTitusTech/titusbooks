@@ -277,13 +277,15 @@ internal sealed class InMemoryRepositories :
                 .ToList());
     }
 
-    public Task<bool> CategorizeTransactionsAsync(
+    public Task<int> CategorizeTransactionsAsync(
         Guid organizationId,
         IReadOnlyCollection<Guid> transactionIds,
         Guid categoryAccountId,
         CancellationToken cancellationToken = default)
     {
         var distinctIds = transactionIds.Distinct().ToHashSet();
+        var extra = SimilarTransactions.PendingMatches(importedTransactions, distinctIds);
+        distinctIds.UnionWith(extra);
         var matches = importedTransactions
             .Where(transaction =>
                 transaction.OrganizationId == organizationId
@@ -293,7 +295,7 @@ internal sealed class InMemoryRepositories :
             .ToList();
         if (matches.Count != distinctIds.Count)
         {
-            return Task.FromResult(false);
+            return Task.FromResult(0);
         }
 
         foreach (var match in matches)
@@ -307,7 +309,7 @@ internal sealed class InMemoryRepositories :
             };
         }
 
-        return Task.FromResult(true);
+        return Task.FromResult(matches.Count);
     }
 
     public Task<IReadOnlyList<ImportedTransaction>> ListForPostingAsync(

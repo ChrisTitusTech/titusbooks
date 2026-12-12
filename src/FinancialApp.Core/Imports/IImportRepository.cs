@@ -21,7 +21,7 @@ public interface IImportRepository
         ImportedTransactionStatus? status = null,
         CancellationToken cancellationToken = default);
 
-    Task<bool> CategorizeTransactionsAsync(
+    Task<int> CategorizeTransactionsAsync(
         Guid organizationId,
         IReadOnlyCollection<Guid> transactionIds,
         Guid categoryAccountId,

@@ -49,7 +49,7 @@ internal sealed class InMemoryImportRepository : IImportRepository
                 .ToList());
     }
 
-    public Task<bool> CategorizeTransactionsAsync(
+    public Task<int> CategorizeTransactionsAsync(
         Guid organizationId,
         IReadOnlyCollection<Guid> transactionIds,
         Guid categoryAccountId,

@@ -166,16 +166,13 @@ public static class ImportEndpoints
                 request.TransactionIds,
                 request.CategoryAccountId,
                 cancellationToken);
-            if (!categorized)
+            if (categorized == 0)
             {
                 return Results.BadRequest(EndpointGuards.Error(
                     "Select pending or categorized rows. Undo matched transfers before recategorizing."));
             }
 
-            return Results.Ok(new
-            {
-                CategorizedCount = request.TransactionIds.Distinct().Count()
-            });
+            return Results.Ok(new CategorizeImportedTransactionsResult(categorized));
         });
 
         endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/post", async (

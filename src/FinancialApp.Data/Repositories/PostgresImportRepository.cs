@@ -1,3 +1,4 @@
+using FinancialApp.Core.Categorization;
 using Dapper;
 using Npgsql;
 using FinancialApp.Core.Imports;
@@ -272,7 +273,7 @@ public sealed partial class PostgresImportRepository : IImportRepository
             || string.Equals(Name, role, StringComparison.OrdinalIgnoreCase);
     }
 
-    public async Task<bool> CategorizeTransactionsAsync(
+    public async Task<int> CategorizeTransactionsAsync(
         Guid organizationId,
         IReadOnlyCollection<Guid> transactionIds,
         Guid categoryAccountId,
@@ -280,7 +281,7 @@ public sealed partial class PostgresImportRepository : IImportRepository
     {
         if (transactionIds.Count == 0)
         {
-            return false;
+            return 0;
         }
 
         const string updateSql = """
@@ -299,6 +300,9 @@ public sealed partial class PostgresImportRepository : IImportRepository
         var distinctIds = transactionIds.Distinct().ToArray();
         await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await LockCompanyAsync(connection, transaction, organizationId, cancellationToken);
+        var inbox = await ReadInboxAsync(connection, transaction, organizationId, cancellationToken);
+        var extra = SimilarTransactions.PendingMatches(inbox.Review().ToList(), distinctIds.ToHashSet());
         var parameters = new
         {
             OrganizationId = organizationId,
@@ -313,10 +317,33 @@ public sealed partial class PostgresImportRepository : IImportRepository
         if (updated != distinctIds.Length)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return false;
+            return 0;
+        }
+        if (extra.Length > 0)
+        {
+            var applied = await ApplyPendingAsync(connection, transaction, organizationId, extra, categoryAccountId, cancellationToken);
+            updated += applied.Count();
         }
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return updated;
+    }
+
+    private static Task<IEnumerable<Guid>> ApplyPendingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid organizationId, Guid[] transactionIds, Guid categoryAccountId, CancellationToken token)
+    {
+        const string sql = """
+            UPDATE imported_transactions t
+            SET category_account_id = @categoryAccountId, status = 'categorized', updated_at = now()
+            FROM accounts a
+            WHERE t.organization_id = @organizationId AND t.id = ANY(@transactionIds)
+              AND t.status = 'pending' AND t.category_account_id IS NULL AND t.matched_rule_id IS NULL
+              AND t.transfer_peer_id IS NULL AND NOT t.auto_match_disabled
+              AND a.organization_id = t.organization_id AND a.id = @categoryAccountId AND a.is_active
+              AND a.currency = t.currency AND a.id <> t.source_account_id
+            RETURNING t.id
+            """;
+        return connection.QueryAsync<Guid>(new CommandDefinition(sql, new { organizationId, transactionIds, categoryAccountId },
+            transaction, cancellationToken: token));
     }
 
     private sealed record ImportedTransactionRow(
