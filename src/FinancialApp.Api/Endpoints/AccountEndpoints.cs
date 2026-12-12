@@ -142,12 +142,13 @@ public static class AccountEndpoints
             [FromServices] DefaultChartOfAccountsSeeder seeder,
             CancellationToken cancellationToken) =>
         {
-            if (!await EndpointGuards.OrganizationExistsAsync(organizationRepository, organizationId, cancellationToken))
+            var organization = await organizationRepository.GetByIdAsync(organizationId, cancellationToken);
+            if (organization is null)
             {
                 return Results.NotFound();
             }
 
-            var createdAccounts = await seeder.SeedAsync(organizationId, cancellationToken: cancellationToken);
+            var createdAccounts = await seeder.SeedAsync(organizationId, organization.BaseCurrency, cancellationToken);
             var response = new SeedAccountsResponse(
                 organizationId,
                 createdAccounts.Count,
@@ -172,7 +173,9 @@ public static class AccountEndpoints
             return false;
         }
 
-        if (!Enum.TryParse(request.AccountType, ignoreCase: true, out accountType))
+        if (!Enum.TryParse(request.AccountType, ignoreCase: true, out accountType)
+            || !Enum.IsDefined(accountType)
+            || !string.Equals(request.AccountType.Trim(), accountType.ToString(), StringComparison.OrdinalIgnoreCase))
         {
             validationError = "Account type must be Asset, Liability, Equity, Income, or Expense.";
             return false;

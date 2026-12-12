@@ -20,6 +20,31 @@ namespace FinancialApp.Api.Tests;
 public sealed class OrganizationEndpointTests
 {
     [Fact]
+    public async Task SeedDefaultAccounts_UsesCompanyCurrency()
+    {
+        await using var factory = CreateFactory(new InMemoryRepositories());
+        using var client = factory.CreateClient();
+        var created = await client.PostAsJsonAsync("/organizations", new CreateOrganizationRequest("Example", "cad", 1));
+        var company = await created.Content.ReadFromJsonAsync<OrganizationResponse>();
+        var response = await client.PostAsync($"/organizations/{company!.Id}/accounts/defaults", null);
+        var result = await response.Content.ReadFromJsonAsync<SeedAccountsResponse>();
+
+        Assert.NotEmpty(result!.CreatedAccounts);
+        Assert.All(result.CreatedAccounts, account => Assert.Equal("CAD", account.Currency));
+    }
+
+    [Fact]
+    public async Task CreateAccount_RejectsUndefinedNumericType()
+    {
+        await using var factory = CreateFactory(new InMemoryRepositories());
+        using var client = factory.CreateClient();
+        var id = await CreateOrganizationAsync(client);
+        var response = await client.PostAsJsonAsync($"/organizations/{id}/accounts", new CreateAccountRequest("Example", "99"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task CreateOrganization_CreatesOrganization()
     {
         var repositories = new InMemoryRepositories();
