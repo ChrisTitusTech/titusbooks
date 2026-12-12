@@ -49,6 +49,9 @@ internal sealed class InMemoryImportRepository : IImportRepository
                 .ToList());
     }
 
+    public Task<int> CreateAndApplyRuleAsync(Guid organizationId, Guid transactionId, Guid categoryAccountId,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     public Task<int> CategorizeTransactionsAsync(
         Guid organizationId,
         IReadOnlyCollection<Guid> transactionIds,

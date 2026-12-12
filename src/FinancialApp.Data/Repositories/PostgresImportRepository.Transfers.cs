@@ -48,16 +48,27 @@ public sealed partial class PostgresImportRepository
         }
 
         // Review marks both possible and confirmed transfer candidates before using category history.
-        var assignments = SimilarTransactions.FromHistory(inbox.Review().ToList(), batch.Id);
+        var reviewed = inbox.Review().ToList();
+        var assignments = SimilarTransactions.FromHistory(reviewed, batch.Id)
+            .ToDictionary(x => x.Key, x => (Category: x.Value, RuleId: (Guid?)null));
+        var rules = await ReadInboxRulesAsync(connection, transaction, batch.OrganizationId, token);
+        foreach (var row in reviewed.Where(t => t.ImportBatchId == batch.Id))
+        {
+            if (SimilarTransactions.PendingRuleValue(row) is { } value && rules.TryGetValue(value, out var rule))
+            {
+                assignments[row.Id] = (rule.Category, rule.Id);
+            }
+        }
         foreach (var group in assignments.GroupBy(item => item.Value))
         {
             var applied = await ApplyPendingAsync(connection, transaction, batch.OrganizationId,
-                group.Select(item => item.Key).ToArray(), group.Key, token);
+                group.Select(item => item.Key).ToArray(), group.Key.Category, token, group.Key.RuleId);
             foreach (var id in applied)
             {
                 result[id] = result[id] with
                 {
-                    CategoryAccountId = group.Key, Status = ImportedTransactionStatus.Categorized
+                    CategoryAccountId = group.Key.Category, MatchedRuleId = group.Key.RuleId,
+                    Status = ImportedTransactionStatus.Categorized
                 };
             }
         }

@@ -129,6 +129,22 @@ public static class ImportEndpoints
                 "Select a valid unposted transfer pair. Refresh the inbox if the rows have changed."));
         });
 
+        endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/{transactionId:guid}/rule", async (
+            Guid organizationId, Guid transactionId, CreateImportRuleCommand request,
+            [FromServices] IImportRepository repository, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                var count = await repository.CreateAndApplyRuleAsync(
+                    organizationId, transactionId, request.CategoryAccountId, cancellationToken);
+                return Results.Ok(new CategorizeImportedTransactionsResult(count));
+            }
+            catch (ArgumentException exception)
+            {
+                return Results.BadRequest(EndpointGuards.Error(exception.Message));
+            }
+        });
+
         endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/categorize", async (
             Guid organizationId,
             CategorizeImportedTransactionsRequest request,

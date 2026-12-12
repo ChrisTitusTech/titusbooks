@@ -31,6 +31,8 @@ Check one or more rows, choose a category, then select **Categorize + similar**.
 
 Matches use the same company, source, account, currency, transaction kind and money direction. Merchant descriptions ignore case and extra spaces. Bank of America ACH descriptions retain the merchant and purpose but ignore changing trace IDs. Dates and amounts can differ. Review transfers, refunds and reversals separately.
 
+Select one row and a category, then choose **Create + apply rule** to categorize matching pending rows now and remember the category for future imports. Checked rows take precedence over the highlighted row. Switch to **Categorized** to review the results.
+
 Future imports reuse consistent category history. Explicit rules take priority. Conflicting history leaves new rows pending. Categorizing never posts journal entries.
 
 ### Checking and PayPal transfers

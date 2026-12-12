@@ -13,6 +13,20 @@ public sealed class SimilarTransactionsTests
     };
 
     [Fact]
+    public void SavedRuleIgnoresTraceNumbersButRespectsDirectionAccountAndReviewState()
+    {
+        var value = SimilarTransactions.RuleValue(sample);
+        Assert.NotNull(value);
+        Assert.Equal(value, SimilarTransactions.PendingRuleValue(sample with
+            { Description = "Example Store DES:SUBSCRIPTION ID:456", Amount = -30 }));
+        Assert.NotEqual(value, SimilarTransactions.PendingRuleValue(sample with { Amount = 20 }));
+        Assert.NotEqual(value, SimilarTransactions.PendingRuleValue(sample with { SourceAccountId = Guid.NewGuid() }));
+        Assert.Null(SimilarTransactions.PendingRuleValue(sample with { CategoryAccountId = Guid.NewGuid() }));
+        Assert.Null(SimilarTransactions.PendingRuleValue(sample with { Status = ImportedTransactionStatus.Posted }));
+        Assert.Null(SimilarTransactions.PendingRuleValue(sample with { Transfer = new("possible", "Verify") }));
+    }
+
+    [Fact]
     public void OnlyPendingMerchantMatchesReceiveTheCategory()
     {
         var similar = sample with

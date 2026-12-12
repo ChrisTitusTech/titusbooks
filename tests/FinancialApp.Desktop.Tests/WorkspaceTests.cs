@@ -11,6 +11,38 @@ public sealed class WorkspaceTests
 {
     private static readonly DateOnly Date = new(2026, 6, 1);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreateRuleUsesCheckedOrHighlightedRowAndRefreshesPending(bool checkSecond)
+    {
+        var row = new ImportedTransactionSummary(Guid.NewGuid(), null, "Bank", null, null, "other",
+            Date, "Example", -20, null, null, null, null, "USD", "pending", null, null, Guid.NewGuid());
+        var second = row with { Id = Guid.NewGuid() };
+        var saved = false;
+        using var client = Client(path =>
+        {
+            if (path.EndsWith($"/transactions/{(checkSecond ? second : row).Id}/rule"))
+            {
+                saved = true;
+                return Json(new CategorizeImportedTransactionsResult(2));
+            }
+            if (path.EndsWith("/imports/transactions"))
+                return Json(saved ? Array.Empty<ImportedTransactionSummary>() : new[] { row, second });
+            return Json(Array.Empty<AccountSummary>());
+        });
+        var model = Workspace(client, NavigationPage.Imports);
+        await model.LoadImportedTransactionsAsync();
+        model.SelectedImportCategory = new(Guid.NewGuid(), model.SelectedOrganization!.Id, "Office", "Expense", null, "USD", true);
+        model.HighlightedImport = model.ImportedTransactions[0];
+        model.ImportedTransactions[1].IsSelected = checkSecond;
+        await model.CreateRuleFromSelectedImportCommand.ExecuteAsync(null);
+        Assert.True(saved);
+        Assert.Empty(model.ImportedTransactions);
+        Assert.Null(model.HighlightedImport);
+        Assert.Contains("Categorized 2 as Office", model.WorkspaceMessage);
+    }
+
     [Fact]
     public async Task StartupShowsConnectionProgressAndReusesTheInitialRequest()
     {

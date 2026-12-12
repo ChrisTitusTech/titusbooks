@@ -329,11 +329,11 @@ public sealed partial class PostgresImportRepository : IImportRepository
     }
 
     private static Task<IEnumerable<Guid>> ApplyPendingAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        Guid organizationId, Guid[] transactionIds, Guid categoryAccountId, CancellationToken token)
+        Guid organizationId, Guid[] transactionIds, Guid categoryAccountId, CancellationToken token, Guid? ruleId = null)
     {
         const string sql = """
             UPDATE imported_transactions t
-            SET category_account_id = @categoryAccountId, status = 'categorized', updated_at = now()
+            SET category_account_id = @categoryAccountId, matched_rule_id = @ruleId, status = 'categorized', updated_at = now()
             FROM accounts a
             WHERE t.organization_id = @organizationId AND t.id = ANY(@transactionIds)
               AND t.status = 'pending' AND t.category_account_id IS NULL AND t.matched_rule_id IS NULL
@@ -342,7 +342,7 @@ public sealed partial class PostgresImportRepository : IImportRepository
               AND a.currency = t.currency AND a.id <> t.source_account_id
             RETURNING t.id
             """;
-        return connection.QueryAsync<Guid>(new CommandDefinition(sql, new { organizationId, transactionIds, categoryAccountId },
+        return connection.QueryAsync<Guid>(new CommandDefinition(sql, new { organizationId, transactionIds, categoryAccountId, ruleId },
             transaction, cancellationToken: token));
     }
 

@@ -356,6 +356,9 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    [ObservableProperty]
+    private ImportInboxItemViewModel? highlightedImport;
+
     [RelayCommand]
     public async Task CreateRuleFromSelectedImportAsync()
     {
@@ -374,6 +377,10 @@ public sealed partial class MainWindowViewModel
         var selected = ImportedTransactions
             .Where(transaction => transaction.IsSelected)
             .ToList();
+        if (selected.Count == 0 && HighlightedImport is { } highlighted && ImportedTransactions.Contains(highlighted))
+        {
+            selected.Add(highlighted);
+        }
         if (selected.Count != 1)
         {
             WorkspaceMessage = "Select exactly one imported transaction to create a rule.";
@@ -382,16 +389,19 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            var transaction = selected[0];
-            var rule = await apiClient.CreateCategorizationRuleAsync(
-                SelectedOrganization.Id,
-                new CreateCategorizationRuleCommand(
-                    $"Match {transaction.Description}",
-                    "description",
-                    "contains",
-                    transaction.Description,
-                    SelectedImportCategory.Id));
-            WorkspaceMessage = $"Rule '{rule.Name}' created for future imports.";
+            var organizationId = SelectedOrganization.Id;
+            var category = SelectedImportCategory;
+            var result = await apiClient.CreateAndApplyRuleAsync(
+                organizationId, selected[0].Id, new CreateImportRuleCommand(category.Id));
+            if (SelectedOrganization?.Id != organizationId)
+            {
+                return;
+            }
+
+            WorkspaceMessage = result.CategorizedCount == 0
+                ? $"Rule saved for {category.Name}. No pending matches."
+                : $"Rule saved. Categorized {result.CategorizedCount} as {category.Name}. See Categorized.";
+            await LoadImportedTransactionsAsync();
         }
         catch (Exception exception) when (IsApiError(exception))
         {
@@ -401,6 +411,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearInbox()
     {
+        HighlightedImport = null;
         foreach (var row in ImportedTransactions)
         {
             row.PropertyChanged -= OnInboxRowChanged;

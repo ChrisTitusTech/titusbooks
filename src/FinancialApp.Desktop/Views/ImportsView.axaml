@@ -220,7 +220,8 @@
             <Grid RowDefinitions="Auto,Auto,31,*"
                   RowSpacing="8">
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-                    <TextBlock Text="Staging"
+                    <TextBlock Text="{Binding WorkspaceMessage}" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding WorkspaceMessage}"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#172033"/>
@@ -256,7 +257,8 @@
                     </StackPanel>
                     <Button Grid.Row="0" Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
                             Command="{Binding CreateRuleFromSelectedImportCommand}"
-                            Content="Create rule"
+                            Content="Create + apply rule"
+                            ToolTip.Tip="Apply to matching pending transactions and future imports. Existing categories stay unchanged."
                             Background="White"
                             Foreground="#087868"
                             BorderBrush="#87B7C9"/>
@@ -302,6 +304,7 @@
                 <ListBox Grid.Row="3"
                          Background="White"
                          BorderBrush="#CBD5E1"
+                         SelectedItem="{Binding HighlightedImport, Mode=TwoWay}"
                          ItemsSource="{Binding ImportedTransactions}">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ImportInboxItemViewModel">

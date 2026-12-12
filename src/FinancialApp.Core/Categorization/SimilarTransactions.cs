@@ -51,6 +51,15 @@ public static partial class SimilarTransactions
         return new(row.OrganizationId, account, source, row.Currency, Math.Sign(row.Amount), row.Kind, description);
     }
 
+    public const string RuleField = "similar_transaction";
+
+    public static string? RuleValue(ImportedTransaction row) => GetKey(row) is { } key
+        ? $"{key.Account:D}|{key.Currency}|{key.Direction}|{ImportedTransactionKindNames.ToStorageValue(key.Kind)}|{key.Source.Length}:{key.Source}|{key.Description}"
+        : null;
+
+    public static string? PendingRuleValue(ImportedTransaction row) =>
+        row.Status == ImportedTransactionStatus.Pending && row.CategoryAccountId == null ? RuleValue(row) : null;
+
     public static Guid[] PendingMatches(IReadOnlyList<ImportedTransaction> rows, IReadOnlySet<Guid> selected)
     {
         var keys = rows.Where(t => selected.Contains(t.Id)).Select(GetKey).OfType<Key>().ToHashSet();
