@@ -7,7 +7,7 @@ namespace FinancialApp.Importers.Tests;
 public sealed class CsvImportServiceTests
 {
     [Fact]
-    public async Task ImportAsync_SkipsDuplicatesWithinFileAndAcrossImports()
+    public async Task ImportAsync_SkipsDuplicatesWithinFileAndAcrossRenamedFilesRegardlessOfSourceCase()
     {
         const string csv = """
             Date,Description,Amount
@@ -25,7 +25,7 @@ public sealed class CsvImportServiceTests
             new CsvColumnMapping("Date", "Description", AmountColumn: "Amount"));
 
         var first = await service.ImportAsync(request);
-        var second = await service.ImportAsync(request);
+        var second = await service.ImportAsync(request with { Source = "generic csv", FileName = "second.csv" });
 
         Assert.Equal(2, first.PendingCount);
         Assert.Equal(1, first.DuplicateCount);
@@ -38,30 +38,6 @@ public sealed class CsvImportServiceTests
         Assert.Equal(2, repository.Transactions.Count);
         Assert.All(repository.Transactions, transaction =>
             Assert.Equal(ImportedTransactionStatus.Pending, transaction.Status));
-    }
-
-    [Fact]
-    public async Task ImportAsync_IsolatesInvalidRows()
-    {
-        const string csv = """
-            Date,Description,Amount
-            2026-06-01,Valid,-10.00
-            invalid,Bad,5.00
-            """;
-        var repository = new InMemoryImportRepository();
-        var service = new CsvImportService(new GenericCsvParser(), repository);
-        var request = new CsvImportRequest(
-            Guid.NewGuid(),
-            "Generic CSV",
-            "fake.csv",
-            csv,
-            new CsvColumnMapping("Date", "Description", AmountColumn: "Amount"));
-
-        var result = await service.ImportAsync(request);
-
-        Assert.Equal(1, result.PendingCount);
-        Assert.Equal(1, result.ErrorCount);
-        Assert.Single(repository.Transactions);
     }
 
     [Fact]
@@ -87,29 +63,6 @@ public sealed class CsvImportServiceTests
         Assert.Equal(1, result.ErrorCount);
         Assert.Empty(repository.Batches);
         Assert.Empty(repository.Transactions);
-    }
-
-    [Fact]
-    public async Task ImportAsync_DetectsDuplicatesWhenSourceCasingChanges()
-    {
-        const string csv = """
-            Date,Description,Amount
-            2026-06-01,Same row,-10.00
-            """;
-        var organizationId = Guid.NewGuid();
-        var repository = new InMemoryImportRepository();
-        var service = new CsvImportService(new GenericCsvParser(), repository);
-        var mapping = new CsvColumnMapping("Date", "Description", AmountColumn: "Amount");
-
-        var first = await service.ImportAsync(
-            new CsvImportRequest(organizationId, "Generic CSV", "first.csv", csv, mapping));
-        var second = await service.ImportAsync(
-            new CsvImportRequest(organizationId, "generic csv", "second.csv", csv, mapping));
-
-        Assert.Equal(1, first.PendingCount);
-        Assert.Equal(0, second.PendingCount);
-        Assert.Equal(1, second.DuplicateCount);
-        Assert.Single(repository.Transactions);
     }
 
     [Fact]
@@ -161,58 +114,6 @@ public sealed class CsvImportServiceTests
         Assert.Equal(ImportedTransactionStatus.Categorized, transaction.Status);
         Assert.Equal(higherPriorityAccountId, transaction.CategoryAccountId);
         Assert.Equal(ruleRepository.Rules[1].Id, transaction.MatchedRuleId);
-    }
-
-    private sealed class InMemoryImportRepository : IImportRepository
-    {
-        public List<ImportBatch> Batches { get; } = [];
-
-        public List<ImportedTransaction> Transactions { get; } = [];
-
-        public Task<IReadOnlySet<string>> FindExistingFingerprintsAsync(
-            Guid organizationId,
-            IReadOnlyCollection<string> fingerprints,
-            CancellationToken cancellationToken = default)
-        {
-            IReadOnlySet<string> existing = Transactions
-                .Where(transaction =>
-                    transaction.OrganizationId == organizationId
-                    && fingerprints.Contains(transaction.Fingerprint))
-                .Select(transaction => transaction.Fingerprint)
-                .ToHashSet(StringComparer.Ordinal);
-            return Task.FromResult(existing);
-        }
-
-        public Task AddBatchAsync(
-            ImportBatch batch,
-            IReadOnlyCollection<ImportedTransaction> transactions,
-            CancellationToken cancellationToken = default)
-        {
-            Batches.Add(batch);
-            Transactions.AddRange(transactions);
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<ImportedTransaction>> ListTransactionsAsync(
-            Guid organizationId,
-            ImportedTransactionStatus? status = null,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyList<ImportedTransaction>>(
-                Transactions
-                    .Where(transaction => transaction.OrganizationId == organizationId)
-                    .Where(transaction => status is null || transaction.Status == status)
-                    .ToList());
-        }
-
-        public Task<bool> CategorizeTransactionsAsync(
-            Guid organizationId,
-            IReadOnlyCollection<Guid> transactionIds,
-            Guid categoryAccountId,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
     }
 
     private sealed class InMemoryCategorizationRuleRepository(

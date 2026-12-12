@@ -102,7 +102,7 @@ public sealed class OrganizationEndpointTests
     }
 
     [Fact]
-    public async Task SeedDefaultAccounts_CreatesAccountsOnce()
+    public async Task SeedDefaultAccounts_ListsOneSetOfAccountsAfterRepeatedRequests()
     {
         var repositories = new InMemoryRepositories();
         await using var factory = CreateFactory(repositories);
@@ -120,22 +120,13 @@ public sealed class OrganizationEndpointTests
         Assert.Equal(HttpStatusCode.OK, secondResponse.StatusCode);
         Assert.NotNull(secondBody);
         Assert.Equal(0, secondBody.CreatedCount);
-    }
-
-    [Fact]
-    public async Task ListAccounts_ReturnsOrganizationAccounts()
-    {
-        var repositories = new InMemoryRepositories();
-        await using var factory = CreateFactory(repositories);
-        using var client = factory.CreateClient();
-        var organizationId = await CreateOrganizationAsync(client);
-        await client.PostAsync($"/organizations/{organizationId}/accounts/defaults", null);
 
         var response = await client.GetAsync($"/organizations/{organizationId}/accounts");
         var accounts = await response.Content.ReadFromJsonAsync<List<AccountResponse>>();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(accounts);
+        Assert.Equal(DefaultChartOfAccounts.Templates.Count, accounts.Count);
         Assert.Contains(accounts, account => account.Name == "Checking");
         Assert.Contains(accounts, account => account.Name == "Merchant Fees");
     }
@@ -456,6 +447,7 @@ public sealed class OrganizationEndpointTests
         Assert.Equal(HttpStatusCode.OK, firstImportResponse.StatusCode);
         Assert.NotNull(firstImport);
         Assert.Equal(1, firstImport.PendingCount);
+        Assert.Equal(1, firstImport.ErrorCount);
         Assert.Equal(0, firstImport.DuplicateCount);
         Assert.NotNull(secondImport);
         Assert.Equal(0, secondImport.PendingCount);
