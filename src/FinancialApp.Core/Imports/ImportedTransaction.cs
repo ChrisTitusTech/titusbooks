@@ -6,6 +6,12 @@ public sealed record ImportedTransaction
 
     public required Guid OrganizationId { get; init; }
 
+    public Guid? TransferPeerId { get; init; }
+
+    public bool AutoMatchDisabled { get; init; }
+
+    public TransferReview? Transfer { get; init; }
+
     public Guid? ImportBatchId { get; init; }
 
     public Guid? SourceAccountId { get; init; }

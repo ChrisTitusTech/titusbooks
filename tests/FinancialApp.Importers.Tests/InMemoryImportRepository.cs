@@ -24,14 +24,17 @@ internal sealed class InMemoryImportRepository : IImportRepository
         return Task.FromResult(existing);
     }
 
-    public Task AddBatchAsync(
+    public Task<bool> ChangeTransferAsync(Guid organizationId, Guid firstId, Guid secondId, bool undo,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<ImportedTransaction>> AddBatchAsync(
         ImportBatch batch,
         IReadOnlyCollection<ImportedTransaction> transactions,
         CancellationToken cancellationToken = default)
     {
         Batches.Add(batch);
         Transactions.AddRange(transactions);
-        return Task.CompletedTask;
+        return Task.FromResult<IReadOnlyList<ImportedTransaction>>(transactions.ToList());
     }
 
     public Task<IReadOnlyList<ImportedTransaction>> ListTransactionsAsync(

@@ -6,4 +6,5 @@ public sealed record CsvImportResult(
     int CategorizedCount,
     int DuplicateCount,
     int ErrorCount,
-    int SkippedCount = 0);
+    int SkippedCount = 0,
+    int MatchedTransferCount = 0);

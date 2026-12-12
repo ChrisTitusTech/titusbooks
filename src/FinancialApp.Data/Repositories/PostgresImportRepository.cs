@@ -1,10 +1,11 @@
 using Dapper;
+using Npgsql;
 using FinancialApp.Core.Imports;
 using FinancialApp.Data.Database;
 
 namespace FinancialApp.Data.Repositories;
 
-public sealed class PostgresImportRepository : IImportRepository
+public sealed partial class PostgresImportRepository : IImportRepository
 {
     private readonly DatabaseConnectionFactory connectionFactory;
 
@@ -47,7 +48,7 @@ public sealed class PostgresImportRepository : IImportRepository
         return existing.ToHashSet(StringComparer.Ordinal);
     }
 
-    public async Task AddBatchAsync(
+    public async Task<IReadOnlyList<ImportedTransaction>> AddBatchAsync(
         ImportBatch batch,
         IReadOnlyCollection<ImportedTransaction> transactions,
         CancellationToken cancellationToken = default)
@@ -136,6 +137,7 @@ public sealed class PostgresImportRepository : IImportRepository
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
+            await LockCompanyAsync(connection, transaction, batch.OrganizationId, cancellationToken);
             var batchCommand = new CommandDefinition(
                 insertBatchSql,
                 new
@@ -191,7 +193,9 @@ public sealed class PostgresImportRepository : IImportRepository
                 await connection.ExecuteAsync(transactionCommand);
             }
 
+            var saved = await MatchBatchAsync(connection, transaction, batch, transactions, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            return saved;
         }
         catch
         {
@@ -205,7 +209,15 @@ public sealed class PostgresImportRepository : IImportRepository
         ImportedTransactionStatus? status = null,
         CancellationToken cancellationToken = default)
     {
-        var sql = """
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        var inbox = await ReadInboxAsync(connection, null, organizationId, cancellationToken);
+        return inbox.Review().Where(t => status == null || t.Status == status).ToList();
+    }
+
+    private static async Task<TransferInbox> ReadInboxAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? transaction, Guid organizationId, CancellationToken cancellationToken)
+    {
+        const string sql = """
             SELECT
                 id,
                 organization_id AS OrganizationId,
@@ -232,28 +244,32 @@ public sealed class PostgresImportRepository : IImportRepository
                 category_account_id AS CategoryAccountId,
                 matched_rule_id AS MatchedRuleId,
                 fingerprint,
-                raw_payload::text AS RawPayloadJson
+
+                transfer_peer_id AS TransferPeerId,
+                auto_match_disabled AS AutoMatchDisabled
             FROM imported_transactions
             WHERE organization_id = @OrganizationId
+            ORDER BY posted_date DESC, created_at DESC, id
             """;
-        if (status is not null)
-        {
-            sql += "\n  AND status = @Status";
-        }
 
-        sql += "\nORDER BY posted_date DESC, created_at DESC";
+        var parameters = new { OrganizationId = organizationId };
+        var rows = await connection.QueryAsync<ImportedTransactionRow>(new CommandDefinition(
+            sql, parameters, transaction, cancellationToken: cancellationToken));
+        const string accountsSql = """
+            SELECT id, name, account_subtype AS Subtype FROM accounts
+            WHERE organization_id = @OrganizationId AND is_active AND account_type = 'Asset'
+            """;
+        var accounts = (await connection.QueryAsync<SourceAccount>(new CommandDefinition(
+            accountsSql, parameters, transaction, cancellationToken: cancellationToken))).ToList();
+        return new TransferInbox(rows.Select(row => row.ToImportedTransaction()).ToList(),
+            accounts.Where(a => a.Is("Checking")).Select(a => a.Id).ToHashSet(),
+            accounts.Where(a => a.Is("PayPal") || a.Is("PayPal Balance")).Select(a => a.Id).ToHashSet());
+    }
 
-        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
-        var command = new CommandDefinition(
-            sql,
-            new
-            {
-                OrganizationId = organizationId,
-                Status = status?.ToString().ToLowerInvariant()
-            },
-            cancellationToken: cancellationToken);
-        var rows = await connection.QueryAsync<ImportedTransactionRow>(command);
-        return rows.Select(row => row.ToImportedTransaction()).ToList();
+    private sealed record SourceAccount(Guid Id, string Name, string? Subtype)
+    {
+        public bool Is(string role) => string.Equals(Subtype, role, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Name, role, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<bool> CategorizeTransactionsAsync(
@@ -267,13 +283,6 @@ public sealed class PostgresImportRepository : IImportRepository
             return false;
         }
 
-        const string countSql = """
-            SELECT COUNT(*)
-            FROM imported_transactions
-            WHERE organization_id = @OrganizationId
-              AND id = ANY(@TransactionIds)
-              AND status IN ('pending', 'categorized')
-            """;
         const string updateSql = """
             UPDATE imported_transactions
             SET
@@ -283,6 +292,7 @@ public sealed class PostgresImportRepository : IImportRepository
                 updated_at = now()
             WHERE organization_id = @OrganizationId
               AND id = ANY(@TransactionIds)
+              AND transfer_peer_id IS NULL
               AND status IN ('pending', 'categorized')
             """;
 
@@ -295,22 +305,16 @@ public sealed class PostgresImportRepository : IImportRepository
             TransactionIds = distinctIds,
             CategoryAccountId = categoryAccountId
         };
-        var eligibleCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            countSql,
-            parameters,
-            transaction,
-            cancellationToken: cancellationToken));
-        if (eligibleCount != distinctIds.Length)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return false;
-        }
-
-        await connection.ExecuteAsync(new CommandDefinition(
+        var updated = await connection.ExecuteAsync(new CommandDefinition(
             updateSql,
             parameters,
             transaction,
             cancellationToken: cancellationToken));
+        if (updated != distinctIds.Length)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
@@ -341,7 +345,8 @@ public sealed class PostgresImportRepository : IImportRepository
         Guid? CategoryAccountId,
         Guid? MatchedRuleId,
         string Fingerprint,
-        string? RawPayloadJson)
+        Guid? TransferPeerId,
+        bool AutoMatchDisabled)
     {
         public ImportedTransaction ToImportedTransaction()
         {
@@ -372,7 +377,8 @@ public sealed class PostgresImportRepository : IImportRepository
                 CategoryAccountId = CategoryAccountId,
                 MatchedRuleId = MatchedRuleId,
                 Fingerprint = Fingerprint,
-                RawPayloadJson = RawPayloadJson
+                TransferPeerId = TransferPeerId,
+                AutoMatchDisabled = AutoMatchDisabled
             };
         }
     }

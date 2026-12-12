@@ -8,7 +8,10 @@ public interface IImportRepository
         IReadOnlyCollection<string> fingerprints,
         CancellationToken cancellationToken = default);
 
-    Task AddBatchAsync(
+    Task<bool> ChangeTransferAsync(Guid organizationId, Guid firstId, Guid secondId, bool undo,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ImportedTransaction>> AddBatchAsync(
         ImportBatch batch,
         IReadOnlyCollection<ImportedTransaction> transactions,
         CancellationToken cancellationToken = default);

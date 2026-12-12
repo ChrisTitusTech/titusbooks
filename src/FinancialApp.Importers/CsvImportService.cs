@@ -115,20 +115,21 @@ public sealed class CsvImportService
         var pendingTransactions = categorizedTransactions
             .Select(transaction => transaction with { ImportBatchId = batchId })
             .ToList();
-        await repository.AddBatchAsync(
+        var saved = await repository.AddBatchAsync(
             CreateBatch(request, preview, batchId),
             pendingTransactions,
             cancellationToken);
 
         return new CsvImportResult(
             batchId,
-            pendingTransactions.Count(transaction =>
+            saved.Count(transaction =>
                 transaction.Status == ImportedTransactionStatus.Pending),
-            pendingTransactions.Count(transaction =>
+            saved.Count(transaction =>
                 transaction.Status == ImportedTransactionStatus.Categorized),
-            duplicateCount,
+            duplicateCount + saved.Count(t => t.Status == ImportedTransactionStatus.Duplicate),
             preview.ErrorCount,
-            preview.SkippedCount);
+            preview.SkippedCount,
+            saved.Count(t => t.TransferPeerId != null));
     }
 
     private async Task<IReadOnlyList<ImportedTransaction>> ApplyCategorizationRulesAsync(
