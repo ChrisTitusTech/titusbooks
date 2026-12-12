@@ -2,7 +2,7 @@
 
 TitusBooks is a multi-platform bookkeeping desktop app on an Avalonia + ASP.NET Core + .NET 10 + PostgreSQL foundation.
 
-Phases 0 through 10 of the roadmap are implemented locally. TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV report export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization/posting, reconciliation, and security hardening.
+TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV report export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization, reconciliation, adjusting entries, financial statements and period locks.
 
 ## Desktop workflow
 
@@ -11,6 +11,12 @@ Phases 0 through 10 of the roadmap are implemented locally. TitusBooks supports 
 - Use Imports > CSV import to map and preview a file. Open Review inbox to categorize rows, choose the posting account and post. PayPal sales with fees need a merchant fee expense account.
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
+
+### Ledger and journal
+
+- Choose **Ledger** for the General Ledger, Trial Balance or Balance Sheet. The General Ledger accepts a date range, account and entry ID. Select a line for the entire entry, including any source import or linked reversal. Filtered rows can show just one side of an entry.
+- Trial Balance and Balance Sheet include all posted activity through the selected end date. Accumulated net income includes income less expenses from inception, since closing a period locks dates without transferring earnings to equity. Export CSV uses the same filters.
+- Under **New adjustment**, enter a date, a reason and at least two different active accounts. Add lines as needed. Each line needs one positive debit or credit. To correct a posted adjustment, select it in the ledger and post a dated reversal with a reason. A reversal leaves the original intact.
 
 ## Files
 
@@ -55,7 +61,7 @@ The Company settings screen saves the API endpoint to the current user's applica
 
 HTTP is accepted automatically only for loopback addresses such as `127.0.0.1` and `localhost`. On a trusted, isolated LAN/VPN, users may explicitly enable remote HTTP. Use TLS before the API crosses a shared or untrusted network.
 
-Run the API locally:
+Run the API locally after applying the migrations below. Export `TITUSBOOKS_CONNECTIONSTRING` in the API process environment. The migration CLI also reads the repository's ignored `.env` file. The API does not load that file. Use a test database for development. Without a connection string only the basic health check is available.
 
 ```bash
 dotnet run --project src/FinancialApp.Api/FinancialApp.Api.csproj --urls http://127.0.0.1:5000
@@ -75,6 +81,17 @@ GET /organizations/{organizationId}/reports/profit-and-loss
 GET /organizations/{organizationId}/reports/expenses-by-category
 GET /organizations/{organizationId}/reports/income-by-source
 GET /organizations/{organizationId}/reports/{reportName}/csv
+```
+
+Additional accounting endpoints use the same organization prefix. The three reports also support a `/csv` suffix. Supply `endDate` in YYYY-MM-DD format. Only the General Ledger also accepts `startDate`, `accountId` and `entryId`.
+
+```text
+GET  /organizations/{organizationId}/reports/general-ledger
+GET  /organizations/{organizationId}/reports/trial-balance
+GET  /organizations/{organizationId}/reports/balance-sheet
+GET  /organizations/{organizationId}/journal-entries/{entryId}
+POST /organizations/{organizationId}/journal-entries/adjustments
+POST /organizations/{organizationId}/journal-entries/{entryId}/reverse
 ```
 
 CSV import endpoints:
@@ -121,6 +138,43 @@ dotnet run --project src/FinancialApp.Migrations/FinancialApp.Migrations.csproj
 
 The baseline migration creates organizations, accounts, import batches, imported transactions, journal entries, journal lines, categorization rules, and reconciliations. Later migrations add import fingerprint uniqueness, running balances, PayPal-specific normalized fields, import posting protection, and reconciliation state protection.
 
+### Period controls
+
+Apply migration `009_LedgerControls.sql` before starting the updated API. Use the migration owner on the database host for period changes. The unauthenticated desktop API does not expose an administrative route. Use a separate runtime role without permission to change `organizations.closed_through`, execute `change_period` or edit `period_history`. The migration revokes public execution of the function.
+
+In `psql`, set `company` to the intended company UUID and inspect the existing cutoff. The examples below illustrate separate operations. Run only the intended change, with the actual current cutoff, new cutoff and reason.
+
+```sql
+SELECT id, name, closed_through FROM organizations ORDER BY name;
+\set company '10000000-0000-0000-0000-000000000001'
+
+-- Close through June when there is no current cutoff.
+SELECT change_period(:'company', NULL, DATE '2026-06-30', 'June close approved');
+
+-- Reopen June only, keeping earlier dates locked.
+SELECT change_period(:'company', DATE '2026-06-30', DATE '2026-05-31', 'Correct June accrual');
+
+SELECT changed_at, changed_by, old_date, new_date, reason
+FROM period_history WHERE organization_id = :'company' ORDER BY changed_at;
+```
+
+The cutoff is inclusive. A stale expected date or blank reason aborts the change. To test the controls in a migrated disposable database, run `psql -v ON_ERROR_STOP=1 -f tests/period-controls.sql` as the migration owner. The test rolls back.
+
+## Desktop packaging and updates
+
+Build on Linux with Bash and .NET SDK 10. Install RPM build tools for Linux, NSIS for Windows and zip for macOS. Use the desired version in place of the example. These commands create self-contained, unsigned packages in the ignored `artifacts/packages/` directory. Local settings are excluded.
+
+```bash
+deploy/desktop/package.sh linux-x64 0.1.0
+deploy/desktop/package.sh win-x64 0.1.0
+deploy/desktop/package.sh osx-arm64 0.1.0
+deploy/desktop/package.sh osx-x64 0.1.0
+```
+
+Before distribution, verify licensing, sign the installer and RPM, and sign and notarize each Mac app. Verify the package on the target OS. Launch TitusBooks, select the API in Settings, restart, select a test company and run a report.
+
+Updates are manual. Back up PostgreSQL and migrate the API host first. Close the desktop app, then upgrade the RPM with the system package manager, run the newer per-user Windows installer or replace TitusBooks.app in Applications with the matching Mac build. User settings remain in the application-data directory. Keep the previous client for rollback with a compatible API. Database rollback requires a verified backup and matching API version.
+
 ## Server Publish
 
 Publish the API for Linux x64:
@@ -146,7 +200,7 @@ TITUSBOOKS_CONNECTIONSTRING="Host=127.0.0.1;Port=5432;Database=titusbooks;Userna
 dotnet run --project src/FinancialApp.Migrations/FinancialApp.Migrations.csproj
 ```
 
-For Phase 7, migration `004_PayPalImportFields.sql` must be applied before importing PayPal rows.
+The earlier migration `004_PayPalImportFields.sql` must be applied before importing PayPal rows.
 
 The server-side systemd service should set:
 
@@ -228,6 +282,6 @@ Stop API writes during a full restore, verify file permissions and database owne
 - Data access: Npgsql + Dapper
 - Migrations: FluentMigrator or DbUp
 - Tests: xUnit
-- Packaging: platform-specific desktop packages later in roadmap
+- Packaging: Linux RPM, Windows NSIS installer and macOS app bundles
 
 The outline in this repository is intentionally constrained to this stack to keep implementation decisions specific and consistent.
