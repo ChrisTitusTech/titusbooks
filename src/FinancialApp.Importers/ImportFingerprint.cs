@@ -11,7 +11,8 @@ public static class ImportFingerprint
         DateOnly postedDate,
         decimal amount,
         string description,
-        string? sourceTransactionId = null)
+        string? sourceTransactionId = null,
+        decimal? balance = null)
     {
         var normalizedSource = source.Trim().ToUpperInvariant();
         if (!string.IsNullOrWhiteSpace(sourceTransactionId))
@@ -27,6 +28,12 @@ public static class ImportFingerprint
         var value = string.Create(
             CultureInfo.InvariantCulture,
             $"{normalizedSource}|{postedDate:yyyy-MM-dd}|{amount:0.00}|{normalizedDescription}");
+        // Checking exports often omit IDs. Equal purchases can have distinct running balances.
+        if (balance.HasValue && source.Trim().Equals(CsvImportProfiles.BankOfAmericaName, StringComparison.OrdinalIgnoreCase))
+        {
+            value += string.Create(CultureInfo.InvariantCulture, $"|BAL|{balance:0.00}");
+        }
+
         return Hash(value);
     }
 

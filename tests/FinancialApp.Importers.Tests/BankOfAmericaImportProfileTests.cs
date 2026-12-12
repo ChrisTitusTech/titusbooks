@@ -65,6 +65,7 @@ public sealed class BankOfAmericaImportProfileTests
 
         Assert.Equal(["Date", "Description", "Amount", "Running Bal."], headers);
         var row = Assert.Single(preview.Rows);
+        Assert.Equal(1, preview.SkippedCount);
         Assert.Equal(6, row.RowNumber);
         Assert.Equal(-5.25m, row.Transaction!.Amount);
         Assert.Equal(1244.75m, row.Transaction.Balance);
@@ -91,6 +92,43 @@ public sealed class BankOfAmericaImportProfileTests
         Assert.Equal(0, second.PendingCount);
         Assert.Equal(3, second.DuplicateCount);
         Assert.Equal(1, second.ErrorCount);
+    }
+
+    [Fact]
+    public async Task CheckingExportKeepsDistinctPurchasesAndDetectsOverlappingDownloads()
+    {
+        const string header = "Date,Description,Amount,Running Bal.\n";
+        const string purchase = "06/01/2026,Coffee,-5.25,89.50";
+        var parser = new GenericCsvParser();
+        var mapping = CsvImportProfiles.Get(CsvImportProfiles.BankOfAmericaName).CreateMapping(parser.ReadHeaders(header));
+        var service = new CsvImportService(parser, new InMemoryImportRepository());
+        var first = await service.ImportAsync(CreateRequest(header + "06/01/2026,Coffee,-5.25,94.75\n" + purchase, mapping));
+        var overlap = await service.ImportAsync(CreateRequest(header + purchase, mapping));
+        Assert.Equal(2, first.PendingCount);
+        Assert.Equal(1, overlap.DuplicateCount);
+        Assert.Equal(0, overlap.PendingCount);
+
+        var legacy = new CsvImportService(parser, new InMemoryImportRepository());
+        await legacy.ImportAsync(CreateRequest(header + purchase, mapping with { BalanceColumn = null }));
+        Assert.Equal(1, (await legacy.ImportAsync(CreateRequest(header + purchase, mapping))).DuplicateCount);
+    }
+
+    [Fact]
+    public void CheckingExportIsolatesMalformedMoneyWithoutChangingItsMagnitude()
+    {
+        const string csv = """
+            Date,Description,Amount
+            06/01/2026,Bad grouping,"12,34"
+            06/01/2026,Embedded symbol,1$2
+            06/01/2026,Zero,0.00
+            06/01/2026,Conflicting,-20 CR
+            06/01/2026,Valid,"($1,234.56)"
+            """;
+        var parser = new GenericCsvParser();
+        var mapping = CsvImportProfiles.Get(CsvImportProfiles.BankOfAmericaName).CreateMapping(parser.ReadHeaders(csv));
+        var preview = parser.Parse(CreateRequest(csv, mapping));
+        Assert.Equal(4, preview.ErrorCount);
+        Assert.Equal(-1234.56m, preview.Rows.Last().Transaction!.Amount);
     }
 
     private static string ReadFixture()

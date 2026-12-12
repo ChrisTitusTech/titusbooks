@@ -42,8 +42,14 @@ public sealed class CsvImportService
             .Where(row => row.Transaction is not null)
             .Select(row => row.Transaction!)
             .ToList();
+        // Check older imports that were fingerprinted without the running balance.
+        var legacy = validTransactions
+            .Where(t => t.Balance.HasValue && t.SourceTransactionId is null
+                && t.Source.Equals(CsvImportProfiles.BankOfAmericaName, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(t => t.Id, t => ImportFingerprint.Create(t.Source, t.PostedDate, t.Amount, t.Description));
         var fingerprints = validTransactions
             .Select(transaction => transaction.Fingerprint)
+            .Concat(legacy.Values)
             .Distinct(StringComparer.Ordinal)
             .ToList();
         var existing = await repository.FindExistingFingerprintsAsync(
@@ -57,7 +63,8 @@ public sealed class CsvImportService
 
         foreach (var transaction in validTransactions)
         {
-            if (!seen.Add(transaction.Fingerprint))
+            if (!seen.Add(transaction.Fingerprint)
+                || (legacy.TryGetValue(transaction.Id, out var oldHash) && existing.Contains(oldHash)))
             {
                 duplicateCount++;
                 continue;

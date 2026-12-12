@@ -2,12 +2,13 @@ using System.Globalization;
 using FinancialApp.Core.Accounting;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FinancialApp.Core.Imports;
 using Microsoft.VisualBasic.FileIO;
 
 namespace FinancialApp.Importers;
 
-public sealed class GenericCsvParser
+public sealed partial class GenericCsvParser
 {
     private const int MaximumCsvByteCount = 10 * 1024 * 1024;
 
@@ -38,6 +39,7 @@ public sealed class GenericCsvParser
 
         var rows = new List<CsvImportRow>();
         var rowNumber = header.RowNumber;
+        var skipped = 0;
         while (!parser.EndOfData)
         {
             rowNumber++;
@@ -57,6 +59,7 @@ public sealed class GenericCsvParser
                 var rawValues = BuildRawValues(headers, fields);
                 if (ShouldSkipBalanceOnlyRow(rawValues, request.Mapping))
                 {
+                    skipped++;
                     continue;
                 }
 
@@ -72,7 +75,7 @@ public sealed class GenericCsvParser
             }
         }
 
-        return new CsvImportPreview(headers, rows);
+        return new CsvImportPreview(headers, rows, skipped);
     }
 
     public IReadOnlyList<string> ReadHeaders(string csvContent)
@@ -215,6 +218,11 @@ public sealed class GenericCsvParser
             var description = GetRequiredValue(rawValues, request.Mapping.DescriptionColumn).Trim();
             var postedDate = ParseDate(dateText);
             var amount = ParseAmount(rawValues, request.Mapping);
+            if (amount == 0)
+            {
+                throw new InvalidOperationException("Transaction amount must be nonzero.");
+            }
+
             var balance = ParseOptionalBalance(rawValues, request.Mapping);
             var currency = GetOptionalValue(rawValues, request.Mapping.CurrencyColumn)
                 ?? request.Mapping.DefaultCurrency;
@@ -246,7 +254,8 @@ public sealed class GenericCsvParser
                     postedDate,
                     amount,
                     description,
-                    sourceTransactionId),
+                    sourceTransactionId,
+                    balance),
                 RawPayloadJson = JsonSerializer.Serialize(rawValues)
             };
 
@@ -283,11 +292,12 @@ public sealed class GenericCsvParser
         return Math.Abs(credit) - Math.Abs(debit);
     }
 
+    [GeneratedRegex(@"\A(?:[+-]?\$?|\$[+-])(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?\z", RegexOptions.NonBacktracking)]
+    private static partial Regex UsAmount();
+
     private static decimal ParseDecimal(string value)
     {
-        var normalized = value.Trim()
-            .Replace("$", string.Empty, StringComparison.Ordinal)
-            .Replace(",", string.Empty, StringComparison.Ordinal);
+        var normalized = value.Trim();
         var isCredit = normalized.EndsWith(" CR", StringComparison.OrdinalIgnoreCase);
         var isDebit = normalized.EndsWith(" DR", StringComparison.OrdinalIgnoreCase);
         if (isCredit || isDebit)
@@ -304,6 +314,17 @@ public sealed class GenericCsvParser
         if (isParenthesized)
         {
             normalized = $"-{normalized[1..^1]}";
+        }
+
+        if (!UsAmount().IsMatch(normalized))
+        {
+            throw new InvalidOperationException($"Invalid amount '{value}'.");
+        }
+
+        normalized = normalized.Replace("$", string.Empty, StringComparison.Ordinal);
+        if (isCredit && normalized.StartsWith('-') || isDebit && normalized.StartsWith('+'))
+        {
+            throw new InvalidOperationException($"Conflicting amount signs in '{value}'.");
         }
 
         if (isDebit && !normalized.StartsWith('-'))
