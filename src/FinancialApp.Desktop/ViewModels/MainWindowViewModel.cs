@@ -215,6 +215,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly UserSettingsStore? userSettingsStore;
     private readonly int apiRequestTimeoutSeconds;
     private string? importCsvContent;
+    private int previewVersion;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ImportCsvCommand))]
+    private bool canImportCsv;
     private bool skipBalanceOnlyImportRows;
     private int registerLoadVersion;
     private int reportLoadVersion;
@@ -954,6 +959,15 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 return;
             }
 
+            if (organization != SelectedOrganization)
+            {
+                return;
+            }
+
+            ResetImportPreview();
+            importCsvContent = null;
+            ImportFileName = null;
+            CsvHeaders.Clear();
             var headers = await apiClient.ReadCsvHeadersAsync(file.Content);
             if (organization != SelectedOrganization)
             {
@@ -964,10 +978,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ImportFileName = file.FileName;
             ReplaceCsvHeaders(headers);
             ApplySuggestedMappings(headers);
-            ImportPreviewRows.Clear();
-            ImportValidCount = 0;
-            ImportErrorCount = 0;
-            ImportSkippedCount = 0;
             WorkspaceMessage = $"Loaded {file.FileName}. Map the columns, then preview.";
         }
         catch (Exception exception) when (IsApiError(exception) || exception is IOException)
@@ -984,10 +994,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        ResetImportPreview();
+        var version = previewVersion;
         try
         {
             var preview = await apiClient!.PreviewCsvImportAsync(organizationId, command);
-            if (organizationId != SelectedOrganization?.Id)
+            if (version != previewVersion || organizationId != SelectedOrganization?.Id)
             {
                 return;
             }
@@ -998,6 +1010,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 ImportPreviewRows.Add(row);
             }
 
+            CanImportCsv = preview.ValidCount > 0;
             ImportValidCount = preview.ValidCount;
             ImportErrorCount = preview.ErrorCount;
             ImportSkippedCount = preview.SkippedCount;
@@ -1010,7 +1023,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    private void ResetImportPreview()
+    {
+        previewVersion++;
+        CanImportCsv = false;
+        ImportPreviewRows.Clear();
+        ImportValidCount = ImportErrorCount = ImportSkippedCount = 0;
+    }
+
+    partial void OnSelectedDateColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedDescriptionColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedAmountColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedDebitColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedCreditColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedSourceIdColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedCurrencyColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedBalanceColumnChanged(string? value) => ResetImportPreview();
+    partial void OnDefaultImportCurrencyChanged(string value) => ResetImportPreview();
+
+    [RelayCommand(CanExecute = nameof(CanImportCsv))]
     public async Task ImportCsvAsync()
     {
         if (!TryCreateImportCommand(out var organizationId, out var command))
@@ -1018,6 +1049,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (!CanImportCsv)
+        {
+            WorkspaceMessage = "Preview the current file and mapping before importing.";
+            return;
+        }
+
+        CanImportCsv = false;
         try
         {
             var result = await apiClient!.ImportCsvAsync(organizationId, command);
@@ -1029,7 +1067,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ImportTab = 1;
             WorkspaceMessage =
                 $"Import complete: {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
-            await LoadImportedTransactionsAsync();
+            if (SelectedImportStatusFilter != "All" && CurrentPage == NavigationPage.Imports)
+            {
+                SelectedImportStatusFilter = "All";
+            }
+            else
+            {
+                await LoadImportedTransactionsAsync();
+            }
         }
         catch (Exception exception) when (IsApiError(exception))
         {
@@ -1341,6 +1386,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnImportSourceChanged(string value)
     {
+        ResetImportPreview();
         if (CsvHeaders.Count > 1)
         {
             try
@@ -1350,6 +1396,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             }
             catch (InvalidOperationException exception)
             {
+                SelectedDateColumn = SelectedDescriptionColumn = UnmappedColumn;
+                SelectedAmountColumn = SelectedDebitColumn = SelectedCreditColumn = UnmappedColumn;
+                SelectedSourceIdColumn = SelectedCurrencyColumn = SelectedBalanceColumn = UnmappedColumn;
+                skipBalanceOnlyImportRows = false;
                 ShowError(exception);
             }
         }
@@ -1402,8 +1452,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ImportTab = 0;
         ImportFileName = null;
         CsvHeaders.Clear();
-        ImportPreviewRows.Clear();
-        ImportValidCount = ImportErrorCount = ImportSkippedCount = 0;
+        ResetImportPreview();
         DefaultImportCurrency = SelectedOrganization?.BaseCurrency ?? "USD";
         ReconciliationStatementEndBalance = string.Empty;
         SelectedAccount = null;

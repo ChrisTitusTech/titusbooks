@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using FinancialApp.Core.Api;
 using FinancialApp.Core.Application;
 using FinancialApp.Desktop.ViewModels;
+using FinancialApp.Desktop.Services;
 
 namespace FinancialApp.Desktop.Tests;
 
@@ -145,6 +146,55 @@ public sealed class WorkspaceTests
         Assert.False(model.CanCompleteReconciliation);
         model.SelectedReconciliationAccount = Checking(model);
         Assert.Empty(model.ReconciliationTransactions);
+    }
+
+    [Fact]
+    public async Task ImportRequiresCurrentPreviewAndIgnoresDelayedResults()
+    {
+        var imports = 0;
+        var preview = new CsvImportPreviewSummary([], [new(2, Date, "Example", 10, "USD", null)], 1, 0, 0);
+        var pending = new TaskCompletionSource<HttpResponseMessage>();
+        using var client = Client(path =>
+        {
+            if (path.EndsWith("/headers")) return Json(new[] { "Date", "Description", "Amount", "Memo" });
+            if (path.EndsWith("/preview")) return pending.Task.IsCompleted ? Json(preview) : pending.Task;
+            if (path.EndsWith("/csv"))
+            {
+                imports++;
+                return Json(new CsvImportResultSummary(Guid.NewGuid(), 1, 0, 0, 0, 0));
+            }
+            return Json(Array.Empty<AccountSummary>());
+        });
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client), importFilePicker: new Picker())
+        {
+            CurrentPage = NavigationPage.Imports,
+            SelectedOrganization = Company()
+        };
+        await model.ChooseImportFileAsync();
+        await model.ImportCsvAsync();
+        Assert.Equal(0, imports);
+        var load = model.PreviewImportAsync();
+        model.SelectedDescriptionColumn = "Memo";
+        pending.SetResult(Response(preview));
+        await load;
+        Assert.Empty(model.ImportPreviewRows);
+        Assert.False(model.ImportCsvCommand.CanExecute(null));
+
+        await model.PreviewImportAsync();
+        Assert.True(model.ImportCsvCommand.CanExecute(null));
+        model.DefaultImportCurrency = "CAD";
+        Assert.False(model.ImportCsvCommand.CanExecute(null));
+        await model.PreviewImportAsync();
+        await model.ImportCsvAsync();
+        Assert.Equal(1, imports);
+        Assert.Equal("All", model.SelectedImportStatusFilter);
+        Assert.False(model.ImportCsvCommand.CanExecute(null));
+    }
+
+    private sealed class Picker : IImportFilePicker
+    {
+        public Task<ImportFileContent?> PickCsvAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<ImportFileContent?>(new("test.csv", "Date,Description,Amount,Memo\n06/01/2026,Example,10,Example"));
     }
 
     private static OrganizationSummary Company() => new(Guid.NewGuid(), "Example", "USD", 1, "cash");
