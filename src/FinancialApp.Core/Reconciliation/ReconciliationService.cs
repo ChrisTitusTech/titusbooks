@@ -30,6 +30,11 @@ public sealed class ReconciliationService
         IReadOnlyCollection<Guid>? clearedJournalLineIds = null,
         CancellationToken cancellationToken = default)
     {
+        if (!Money.FitsLedger(statementEndBalance))
+        {
+            throw new ReconciliationException("Use at most 12 whole digits and two decimal places for the statement balance.");
+        }
+
         var account = await GetReconcilableAccountAsync(
             organizationId,
             accountId,

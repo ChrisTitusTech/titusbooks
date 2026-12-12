@@ -1,4 +1,5 @@
 using System.Globalization;
+using FinancialApp.Core.Accounting;
 using System.Text;
 using System.Text.Json;
 using FinancialApp.Core.Imports;
@@ -117,7 +118,7 @@ public sealed class PayPalCsvParser
                 ?? GetOptional(rawValues, "Item Title")
                 ?? type;
             var currency = GetRequired(rawValues, "Currency").Trim().ToUpperInvariant();
-            if (currency.Length != 3)
+            if (currency.Length != 3 || currency.Any(character => !char.IsAsciiLetter(character)))
             {
                 throw new InvalidOperationException("PayPal currency must use a three-letter code.");
             }
@@ -165,7 +166,7 @@ public sealed class PayPalCsvParser
         var balanceImpact = GetOptional(rawValues, "Balance Impact");
         var type = GetOptional(rawValues, "Type");
 
-        return string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase)
+        return status?.ToUpperInvariant() is "PENDING" or "DENIED" or "FAILED" or "CANCELED" or "CANCELLED" or "EXPIRED"
             || string.Equals(balanceImpact, "Memo", StringComparison.OrdinalIgnoreCase)
             || type?.Contains("authorization", StringComparison.OrdinalIgnoreCase) == true
             || type?.Contains("account hold", StringComparison.OrdinalIgnoreCase) == true;
@@ -244,7 +245,7 @@ public sealed class PayPalCsvParser
             normalized,
             NumberStyles.Number | NumberStyles.AllowLeadingSign,
             CultureInfo.InvariantCulture,
-            out var amount))
+            out var amount) && Money.FitsLedger(amount))
         {
             return amount;
         }

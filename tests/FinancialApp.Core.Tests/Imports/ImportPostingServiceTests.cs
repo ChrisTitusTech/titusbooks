@@ -12,6 +12,18 @@ public sealed class ImportPostingServiceTests
     private readonly Guid merchantFeeAccountId = Guid.NewGuid();
 
     [Fact]
+    public async Task PostAsync_RejectsMixedCurrencyBatchBeforeWritingAnyEntries()
+    {
+        var local = Transaction(-10m, expenseAccountId);
+        var foreign = Transaction(50m, incomeAccountId) with { Currency = "EUR" };
+        var repository = new InMemoryPostingRepository([local, foreign]);
+
+        await Assert.ThrowsAsync<ImportPostingException>(() =>
+            CreateService(repository).PostAsync(organizationId, checkingAccountId, [local.Id, foreign.Id]));
+        Assert.Empty(repository.Entries);
+    }
+
+    [Fact]
     public async Task PostAsync_PostsExpenseAndIncomeAsBalancedEntries()
     {
         var expense = Transaction(-42m, expenseAccountId);

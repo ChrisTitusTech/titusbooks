@@ -16,6 +16,11 @@ public sealed record JournalLine
 
     public void EnsureValid()
     {
+        if (!Money.FitsLedger(Debit) || !Money.FitsLedger(Credit))
+        {
+            throw new AccountingException("Use at most 12 whole digits and two decimal places per journal line.");
+        }
+
         if (Debit < 0 || Credit < 0)
         {
             throw new AccountingException("Journal line debit and credit amounts cannot be negative.");

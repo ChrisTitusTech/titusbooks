@@ -1,4 +1,5 @@
 using System.Globalization;
+using FinancialApp.Core.Accounting;
 using System.Text;
 using System.Text.Json;
 using FinancialApp.Core.Imports;
@@ -279,7 +280,7 @@ public sealed class GenericCsvParser
             throw new InvalidOperationException("Debit or credit amount is required.");
         }
 
-        return credit - debit;
+        return Math.Abs(credit) - Math.Abs(debit);
     }
 
     private static decimal ParseDecimal(string value)
@@ -314,7 +315,7 @@ public sealed class GenericCsvParser
             normalized,
             NumberStyles.Number | NumberStyles.AllowLeadingSign,
             CultureInfo.InvariantCulture,
-            out var amount))
+            out var amount) || !Money.FitsLedger(amount))
         {
             throw new InvalidOperationException($"Invalid amount '{value}'.");
         }

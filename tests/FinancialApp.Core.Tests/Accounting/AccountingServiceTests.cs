@@ -14,6 +14,27 @@ public sealed class AccountingServiceTests
     private readonly Guid merchantFeeAccountId = Guid.NewGuid();
 
     [Fact]
+    public async Task PostJournalEntryAsync_RejectsSplitThatWouldRoundOutOfBalance()
+    {
+        var repository = new InMemoryJournalEntryRepository();
+        var draft = new JournalEntryDraft
+        {
+            OrganizationId = organizationId,
+            EntryDate = new DateOnly(2026, 6, 16),
+            Lines =
+            [
+                new JournalLineDraft { AccountId = expenseAccountId, Debit = 1.005m },
+                new JournalLineDraft { AccountId = merchantFeeAccountId, Debit = 2.005m },
+                new JournalLineDraft { AccountId = checkingAccountId, Credit = 3.01m }
+            ]
+        };
+
+        await Assert.ThrowsAsync<AccountingException>(() =>
+            new AccountingService(repository).PostJournalEntryAsync(draft));
+        Assert.Empty(repository.Entries);
+    }
+
+    [Fact]
     public async Task PostJournalEntryAsync_RejectsUnbalancedEntry()
     {
         var repository = new InMemoryJournalEntryRepository();

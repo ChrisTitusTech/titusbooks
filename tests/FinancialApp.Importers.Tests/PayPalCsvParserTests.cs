@@ -6,6 +6,13 @@ namespace FinancialApp.Importers.Tests;
 public sealed class PayPalCsvParserTests
 {
     [Fact]
+    public void Parse_DoesNotStageFailedPayments()
+    {
+        var preview = CreateParser().Parse(CreateRequest(ReadFixture().Replace("Completed", "Failed")));
+        Assert.DoesNotContain(preview.Rows, row => row.Transaction?.SourceTransactionId == "PAY-001");
+    }
+
+    [Fact]
     public void Parse_NormalizesCompletedPaymentsRefundsAndTransfers()
     {
         var preview = CreateParser().Parse(CreateRequest(ReadFixture()));

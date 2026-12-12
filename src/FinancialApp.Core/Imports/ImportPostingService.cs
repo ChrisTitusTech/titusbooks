@@ -79,6 +79,8 @@ public sealed class ImportPostingService
                 transaction.CategoryAccountId.Value,
                 cancellationToken);
             EnsureActive(categoryAccount);
+            EnsureCurrency(transaction, sourceAccount);
+            EnsureCurrency(transaction, categoryAccount);
             if (RequiresPayPalSplit(transaction))
             {
                 if (merchantFeeAccountId is null)
@@ -92,6 +94,7 @@ public sealed class ImportPostingService
                     merchantFeeAccountId.Value,
                     cancellationToken);
                 EnsureActive(merchantFeeAccount);
+                EnsureCurrency(transaction, merchantFeeAccount);
                 if (merchantFeeAccount.AccountType != AccountType.Expense)
                 {
                     throw new ImportPostingException(
@@ -149,7 +152,7 @@ public sealed class ImportPostingService
             var gross = transaction.GrossAmount!.Value;
             var fee = transaction.FeeAmount!.Value;
             var net = transaction.NetAmount!.Value;
-            if (gross != net + fee)
+            if (net != transaction.Amount || gross != net + fee)
             {
                 throw new ImportPostingException(
                     "PayPal gross amount must equal net amount plus fee.");
@@ -248,6 +251,14 @@ public sealed class ImportPostingService
             cancellationToken)
             ?? throw new ImportPostingException(
                 "Account was not found for this organization.");
+    }
+
+    private static void EnsureCurrency(ImportedTransaction transaction, Account account)
+    {
+        if (!string.Equals(transaction.Currency, account.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ImportPostingException("Imported currency must match every posting account.");
+        }
     }
 
     private static void EnsureActive(Account account)

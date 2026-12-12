@@ -54,6 +54,7 @@ public sealed class AccountingService
 
         EnsureActive(paymentAccount);
         EnsureActive(expenseAccount);
+        EnsureSameCurrency(paymentAccount, expenseAccount);
         EnsureAccountType(expenseAccount, AccountType.Expense, "Expense account must be an Expense account.");
         EnsureAnyAccountType(
             paymentAccount,
@@ -87,6 +88,7 @@ public sealed class AccountingService
 
         EnsureActive(depositAccount);
         EnsureActive(incomeAccount);
+        EnsureSameCurrency(depositAccount, incomeAccount);
         EnsureAccountType(depositAccount, AccountType.Asset, "Deposit account must be an Asset account.");
         EnsureAccountType(incomeAccount, AccountType.Income, "Income account must be an Income account.");
 
@@ -122,6 +124,7 @@ public sealed class AccountingService
 
         EnsureActive(fromAccount);
         EnsureActive(toAccount);
+        EnsureSameCurrency(fromAccount, toAccount);
         EnsureAnyAccountType(
             fromAccount,
             BalanceSheetAccountTypes,
@@ -147,9 +150,9 @@ public sealed class AccountingService
         ArgumentNullException.ThrowIfNull(sale);
         ValidatePositiveAmount(sale.GrossAmount);
         ValidatePositiveAmount(sale.NetAmount);
-        if (sale.FeeAmount < 0)
+        if (!Money.FitsLedger(sale.FeeAmount) || sale.FeeAmount < 0)
         {
-            throw new AccountingException("PayPal fee amount cannot be negative.");
+            throw new AccountingException("Use a non-negative PayPal fee with at most 12 whole digits and two decimal places.");
         }
 
         if (sale.GrossAmount != sale.NetAmount + sale.FeeAmount)
@@ -171,8 +174,10 @@ public sealed class AccountingService
             cancellationToken);
 
         EnsureActive(payPalAccount);
+        EnsureSameCurrency(payPalAccount, incomeAccount);
         EnsureActive(incomeAccount);
         EnsureActive(feeAccount);
+        EnsureSameCurrency(payPalAccount, feeAccount);
         EnsureAccountType(payPalAccount, AccountType.Asset, "PayPal account must be an Asset account.");
         EnsureAccountType(incomeAccount, AccountType.Income, "PayPal income account must be an Income account.");
         EnsureAccountType(feeAccount, AccountType.Expense, "PayPal fee account must be an Expense account.");
@@ -250,6 +255,11 @@ public sealed class AccountingService
 
     private static void ValidatePositiveAmount(decimal amount)
     {
+        if (!Money.FitsLedger(amount))
+        {
+            throw new AccountingException("Use at most 12 whole digits and two decimal places.");
+        }
+
         if (amount <= 0)
         {
             throw new AccountingException("Amount must be greater than zero.");
@@ -259,6 +269,14 @@ public sealed class AccountingService
     private static string? NormalizeMemo(string? memo)
     {
         return string.IsNullOrWhiteSpace(memo) ? null : memo.Trim();
+    }
+
+    private static void EnsureSameCurrency(Account first, Account second)
+    {
+        if (!string.Equals(first.Currency, second.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AccountingException("Both accounts must use the same currency.");
+        }
     }
 
     private static void EnsureActive(Account account)

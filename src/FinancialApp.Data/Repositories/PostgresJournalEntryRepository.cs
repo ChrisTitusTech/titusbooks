@@ -130,6 +130,7 @@ public sealed class PostgresJournalEntryRepository : IJournalEntryRepository
               AND (CAST(@StartDate AS date) IS NULL OR je.entry_date >= CAST(@StartDate AS date))
               AND (CAST(@EndDate AS date) IS NULL OR je.entry_date <= CAST(@EndDate AS date))
             GROUP BY
+                account_line.id,
                 je.id,
                 je.entry_date,
                 je.created_at,

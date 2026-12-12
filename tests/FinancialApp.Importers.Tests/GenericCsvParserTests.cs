@@ -7,6 +7,24 @@ namespace FinancialApp.Importers.Tests;
 public sealed class GenericCsvParserTests
 {
     [Fact]
+    public void Parse_PreservesDebitDirectionAndIsolatesAmountsOutsideLedgerPrecision()
+    {
+        const string csv = """
+            Posted,Memo,Debit,Credit
+            2026-06-01,Coffee,-5.25,
+            2026-06-02,Invalid,,2.005
+            2026-06-03,Too large,,1000000000000
+            2026-06-04,Refund,,2.00
+            """;
+        var mapping = new CsvColumnMapping("Posted", "Memo", DebitColumn: "Debit", CreditColumn: "Credit");
+        var preview = new GenericCsvParser().Parse(CreateRequest(csv, mapping));
+
+        Assert.Equal(2, preview.ErrorCount);
+        Assert.Equal(-5.25m, preview.Rows[0].Transaction!.Amount);
+        Assert.Equal(2m, preview.Rows[3].Transaction!.Amount);
+    }
+
+    [Fact]
     public void Parse_SignedAmountColumns_NormalizesRowsAndPreservesRawPayload()
     {
         const string csv = """
