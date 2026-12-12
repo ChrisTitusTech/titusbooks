@@ -102,6 +102,11 @@ public sealed partial class MainWindowViewModel
         "All",
         "Pending",
         "Categorized",
+        "Matched Transfers",
+        "Possible Transfers",
+        "Refunds and Reversals",
+        "Posted",
+        "Ignored",
         "Duplicate"
     ];
 
@@ -246,7 +251,7 @@ public sealed partial class MainWindowViewModel
 
             ImportTab = 1;
             WorkspaceMessage =
-                $"Import complete: {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
+                $"Import complete: {result.MatchedTransferCount} transfers matched, {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
             if (SelectedImportStatusFilter != "All" && CurrentPage == NavigationPage.Imports)
             {
                 SelectedImportStatusFilter = "All";
@@ -415,6 +420,8 @@ public sealed partial class MainWindowViewModel
     {
         var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
         var sources = selected.DistinctBy(row => row.Transaction.SourceAccountId).ToList();
+        OnPropertyChanged(nameof(ShowMatchTransfer));
+        OnPropertyChanged(nameof(ShowUndoTransfer));
         NeedsLegacyAccount = sources.Count == 1 && sources[0].Transaction.SourceAccountId is null;
         if (!NeedsLegacyAccount)
         {
@@ -424,6 +431,70 @@ public sealed partial class MainWindowViewModel
         InboxPostingAccounts = sources.Count == 0 ? "Select transactions"
             : sources.Any(row => row.Transaction.SourceAccountId is null) ? "Select unassigned rows separately"
             : string.Join(", ", sources.Select(row => row.SourceAccountName));
+    }
+
+    public bool ShowMatchTransfer => SelectedImportStatusFilter == "Possible Transfers"
+        || ImportedTransactions.Any(row => row.IsSelected && row.Transaction.Transfer?.State == "possible");
+
+    public bool ShowUndoTransfer =>
+        ImportedTransactions.Any(row => row.IsSelected && row.Transaction.Transfer?.State == "matched");
+
+    [RelayCommand]
+    private Task MatchTransferAsync() => ChangeTransferAsync(false);
+
+    [RelayCommand]
+    private Task UndoTransferAsync() => ChangeTransferAsync(true);
+
+    private async Task ChangeTransferAsync(bool undo)
+    {
+        if (apiClient is null || SelectedOrganization is not { } company)
+        {
+            return;
+        }
+
+        var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            WorkspaceMessage = "Check both rows of a possible transfer.";
+            return;
+        }
+        var first = selected[0];
+        var peer = first.Transaction.Transfer?.PeerId;
+        if (undo)
+        {
+            if (first.Transaction.Transfer?.State != "matched" || peer is null || selected.Count > 2
+                || (selected.Count == 2 && selected[1].Id != peer))
+            {
+                WorkspaceMessage = "Check one unposted match to undo it. Posted transfers are read-only.";
+                return;
+            }
+        }
+        else
+        {
+            if (selected.Count != 2 || selected.Any(row => row.Transaction.Transfer?.State != "possible"))
+            {
+                WorkspaceMessage = "Check one possible PayPal transfer and its matching checking row.";
+                return;
+            }
+
+            peer = selected[1].Id;
+        }
+
+        try
+        {
+            await apiClient.ChangeTransferAsync(company.Id, new ChangeTransferCommand(first.Id, peer.Value, undo));
+            if (SelectedOrganization?.Id != company.Id)
+            {
+                return;
+            }
+            await LoadImportedTransactionsAsync();
+            WorkspaceMessage = undo ? "Match undone. Both rows are pending."
+                : "Transfer categorized. Checking duplicate excluded. Review the PayPal row before posting.";
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            ShowError(exception);
+        }
     }
 
     [RelayCommand]

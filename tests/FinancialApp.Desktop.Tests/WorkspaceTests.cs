@@ -12,6 +12,50 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task TransferReviewRequiresTwoCandidatesAndAllowsUndoFromOneSide()
+    {
+        var changes = 0;
+        var paypal = new ImportedTransactionSummary(Guid.NewGuid(), null, "PayPal", "Bank Deposit to PP Account",
+            "Pending", "transfer", Date, "Deposit", 20, null, null, null, null, "USD", "pending",
+            null, null, Guid.NewGuid());
+        var bank = paypal with { Id = Guid.NewGuid(), Amount = -20, Source = "Bank of America",
+            SourceAccountId = Guid.NewGuid(), Kind = "other", SourceStatus = null };
+        using var client = Client(path =>
+        {
+            if (path.EndsWith("/transfer"))
+            {
+                changes++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+
+            if (!path.EndsWith("/imports/transactions")) return Json(Array.Empty<AccountSummary>());
+            var matched = changes == 1;
+            var state = matched ? "matched" : "possible";
+            return Json(new[]
+            {
+                paypal with { Status = matched ? "categorized" : "pending", Transfer = new(state, "Checking", bank.Id) },
+                bank with { Status = matched ? "duplicate" : "pending", Transfer = new(state, "PayPal", paypal.Id) }
+            });
+        });
+        var model = Workspace(client, NavigationPage.Imports);
+        await model.LoadImportedTransactionsAsync();
+        var rows = model.ImportedTransactions;
+        rows[0].IsSelected = true;
+        Assert.True(model.ShowMatchTransfer);
+        await model.MatchTransferCommand.ExecuteAsync(null);
+        Assert.Equal(0, changes);
+        rows[1].IsSelected = true;
+        await model.MatchTransferCommand.ExecuteAsync(null);
+        Assert.Equal("duplicate", rows[1].Status);
+        rows[1].IsSelected = true;
+        Assert.True(model.ShowUndoTransfer);
+        await model.UndoTransferCommand.ExecuteAsync(null);
+        Assert.Equal(2, changes);
+        Assert.All(rows, row => Assert.Equal("pending", row.Status));
+        Assert.False(model.ShowUndoTransfer);
+    }
+
+    [Fact]
     public async Task InboxFollowsCheckedSourcesWithoutChangingCsvSetup()
     {
         var company = Company();

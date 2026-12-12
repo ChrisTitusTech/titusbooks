@@ -20,7 +20,8 @@ public sealed record ImportedTransactionResponse(
     string Status,
     Guid? CategoryAccountId,
     Guid? MatchedRuleId,
-    Guid? SourceAccountId)
+    Guid? SourceAccountId,
+    TransferReview? Transfer)
 {
     public static ImportedTransactionResponse FromTransaction(ImportedTransaction transaction)
     {
@@ -42,6 +43,7 @@ public sealed record ImportedTransactionResponse(
             transaction.Status.ToString().ToLowerInvariant(),
             transaction.CategoryAccountId,
             transaction.MatchedRuleId,
-            transaction.SourceAccountId);
+            transaction.SourceAccountId,
+            transaction.Transfer);
     }
 }

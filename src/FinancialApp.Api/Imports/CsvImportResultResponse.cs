@@ -8,7 +8,8 @@ public sealed record CsvImportResultResponse(
     int CategorizedCount,
     int DuplicateCount,
     int ErrorCount,
-    int SkippedCount)
+    int SkippedCount,
+    int MatchedTransferCount = 0)
 {
     public static CsvImportResultResponse FromResult(CsvImportResult result)
     {
@@ -18,6 +19,7 @@ public sealed record CsvImportResultResponse(
             result.CategorizedCount,
             result.DuplicateCount,
             result.ErrorCount,
-            result.SkippedCount);
+            result.SkippedCount,
+            result.MatchedTransferCount);
     }
 }

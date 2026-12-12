@@ -219,12 +219,18 @@
         <TabItem FontSize="15" FontWeight="SemiBold" Header="Review inbox">
             <Grid RowDefinitions="Auto,Auto,31,*"
                   RowSpacing="8">
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                     <TextBlock Text="Staging"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Foreground="#172033"/>
-                    <Button Grid.Column="1"
+                    <Button Grid.Column="1" IsVisible="{Binding ShowMatchTransfer}"
+                            Content="Match pair" Command="{Binding MatchTransferCommand}"
+                            ToolTip.Tip="Check both rows to categorize PayPal and exclude the checking duplicate."/>
+                    <Button Grid.Column="2" IsVisible="{Binding ShowUndoTransfer}"
+                            Content="Undo match" Command="{Binding UndoTransferCommand}"
+                            ToolTip.Tip="Check either side of an unposted transfer to return both rows to Pending."/>
+                    <Button Grid.Column="3"
                             Command="{Binding LoadImportedTransactionsCommand}"
                             Content="Refresh"
                             Background="Transparent"
@@ -305,6 +311,9 @@
                                 <TextBlock Grid.Column="1" Text="{Binding PostedDate}" Foreground="#334155"/>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" Foreground="#172033"/>
+                                    <TextBlock IsVisible="{Binding HasTransferDetail}" Text="{Binding TransferDetail}"
+                                               ToolTip.Tip="{Binding TransferDetail}" TextTrimming="CharacterEllipsis"
+                                               FontSize="11" Foreground="#087868"/>
                                     <TextBlock IsVisible="{Binding IsPendingFunding}" Text="PayPal pending - check bank match"
                                                FontSize="11" Foreground="#9A3F3F" TextWrapping="Wrap"/>
                                 </StackPanel>

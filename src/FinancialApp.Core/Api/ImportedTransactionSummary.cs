@@ -1,3 +1,5 @@
+using FinancialApp.Core.Imports;
+
 namespace FinancialApp.Core.Api;
 
 public sealed record ImportedTransactionSummary(
@@ -18,4 +20,7 @@ public sealed record ImportedTransactionSummary(
     string Status,
     Guid? CategoryAccountId,
     Guid? MatchedRuleId,
-    Guid? SourceAccountId = null);
+    Guid? SourceAccountId = null,
+    TransferReview? Transfer = null);
+
+public sealed record ChangeTransferCommand(Guid FirstId, Guid SecondId, bool Undo);

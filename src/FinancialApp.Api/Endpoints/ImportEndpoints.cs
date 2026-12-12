@@ -1,3 +1,4 @@
+using FinancialApp.Core.Api;
 using FinancialApp.Api.Imports;
 using FinancialApp.Core.Accounting;
 using FinancialApp.Core.Imports;
@@ -88,7 +89,7 @@ public static class ImportEndpoints
             }
 
             ImportedTransactionStatus? statusFilter = null;
-            if (!string.IsNullOrWhiteSpace(status))
+            if (!string.IsNullOrWhiteSpace(status) && status is not ("Matched Transfers" or "Possible Transfers" or "Refunds and Reversals"))
             {
                 if (!Enum.TryParse<ImportedTransactionStatus>(
                         status,
@@ -106,7 +107,26 @@ public static class ImportEndpoints
                 organizationId,
                 statusFilter,
                 cancellationToken);
-            return Results.Ok(transactions.Select(ImportedTransactionResponse.FromTransaction));
+            var filtered = transactions.Where(row => status switch
+            {
+                "Matched Transfers" => row.Transfer?.State is "matched" or "posted" or "historical",
+                "Possible Transfers" => row.Transfer?.State == "possible",
+                "Refunds and Reversals" => row.Transfer?.State is "refund" or "reversed",
+                _ => true
+            });
+            return Results.Ok(filtered.Select(ImportedTransactionResponse.FromTransaction));
+        });
+
+        endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/transfer", async (
+            Guid organizationId,
+            ChangeTransferCommand request,
+            [FromServices] IImportRepository repository,
+            CancellationToken cancellationToken) =>
+        {
+            var changed = await repository.ChangeTransferAsync(
+                organizationId, request.FirstId, request.SecondId, request.Undo, cancellationToken);
+            return changed ? Results.NoContent() : Results.BadRequest(EndpointGuards.Error(
+                "Select a valid unposted transfer pair. Refresh the inbox if the rows have changed."));
         });
 
         endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/categorize", async (
@@ -149,7 +169,7 @@ public static class ImportEndpoints
             if (!categorized)
             {
                 return Results.BadRequest(EndpointGuards.Error(
-                    "Every selected transaction must exist and be pending or categorized."));
+                    "Select pending or categorized rows. Undo matched transfers before recategorizing."));
             }
 
             return Results.Ok(new
