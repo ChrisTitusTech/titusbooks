@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=TitusBooks
+Comment=Manage accounts, import transactions and review reports
+Exec=FinancialApp.Desktop
+Icon=titusbooks
+Terminal=false
+Categories=Office;Finance;

@@ -183,9 +183,21 @@ The cutoff is inclusive. A stale expected date or blank reason aborts the change
 
 ## Desktop packaging and updates
 
-Build on Linux with Bash and .NET SDK 10. Install RPM build tools for Linux, NSIS for Windows and zip for macOS. Use the desired version in place of the example. These commands create self-contained, unsigned packages in the ignored `artifacts/packages/` directory. Local settings are excluded.
+For Linux x86-64, download the AppImage from [Releases](https://github.com/ChrisTitusTech/titusbooks/releases), then run:
 
 ```bash
+chmod +x TitusBooks-0.2.0-linux-x64.AppImage
+./TitusBooks-0.2.0-linux-x64.AppImage
+```
+
+If FUSE is unavailable, add `--appimage-extract-and-run`. Replace the AppImage to update. The client still requires a TitusBooks API server.
+
+Build on Linux with Bash and .NET SDK 10. Install squashfs-tools, curl and sha256sum for AppImage, RPM build tools for RPM, NSIS for Windows and zip for macOS. Use the desired version in place of the example. These commands create self-contained, unsigned packages in the ignored `artifacts/packages/` directory. Local settings are excluded.
+
+The AppImage build verifies the x86-64 type-2 runtime against a pinned SHA-256 digest. For an offline build, set `APPIMAGE_RUNTIME` to a local copy of that runtime. If the upstream continuous build changes, review the new runtime before updating the digest.
+
+```bash
+deploy/desktop/package.sh appimage-x64 0.2.0
 deploy/desktop/package.sh linux-x64 0.2.0
 deploy/desktop/package.sh win-x64 0.2.0
 deploy/desktop/package.sh osx-arm64 0.2.0
