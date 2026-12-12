@@ -25,6 +25,14 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
 
+### Categorizing similar transactions
+
+Check one or more rows, choose a category, then select **Categorize + similar**. The inbox reports how many checked and additional rows changed. Only checked rows can be explicitly recategorized. Other rows must be pending and uncategorized.
+
+Matches use the same company, source, account, currency, transaction kind and money direction. Merchant descriptions ignore case and extra spaces. Bank of America ACH descriptions retain the merchant and purpose but ignore changing trace IDs. Dates and amounts can differ. Review transfers, refunds and reversals separately.
+
+Future imports reuse consistent category history. Explicit rules take priority. Conflicting history leaves new rows pending. Categorizing never posts journal entries.
+
 ### Checking and PayPal transfers
 
 Import the Bank of America and PayPal CSVs in either order using the Checking and PayPal Balance accounts. TitusBooks checks pending rows for opposite amounts in the same currency within five calendar days. A unique pair with a PayPal bank descriptor or transaction reference is matched automatically. The PayPal transfer is categorized against Checking, the bank copy becomes a duplicate, and the merchant purchase stays separate. Matching never posts a journal entry.

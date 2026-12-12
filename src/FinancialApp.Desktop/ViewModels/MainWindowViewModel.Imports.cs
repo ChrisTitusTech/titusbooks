@@ -339,13 +339,15 @@ public sealed partial class MainWindowViewModel
         try
         {
             var category = SelectedImportCategory;
-            await apiClient.CategorizeImportedTransactionsAsync(
+            var result = await apiClient.CategorizeImportedTransactionsAsync(
                 SelectedOrganization.Id,
                 new CategorizeImportedTransactionsCommand(
                     selectedIds,
                     SelectedImportCategory.Id));
-            WorkspaceMessage =
-                $"{selectedIds.Count} imported transaction(s) categorized as {category.Name}.";
+            var similar = result.CategorizedCount - selectedIds.Count;
+            WorkspaceMessage = similar > 0
+                ? $"Categorized {selectedIds.Count} selected and {similar} similar transactions as {category.Name}."
+                : $"Categorized {selectedIds.Count} selected as {category.Name}.";
             await LoadImportedTransactionsAsync();
         }
         catch (Exception exception) when (IsApiError(exception))

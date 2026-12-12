@@ -308,7 +308,7 @@ public sealed partial class TitusBooksApiClient
         await EnsureSuccessAsync(response, cancellationToken);
     }
 
-    public async Task CategorizeImportedTransactionsAsync(
+    public async Task<CategorizeImportedTransactionsResult> CategorizeImportedTransactionsAsync(
         Guid organizationId,
         CategorizeImportedTransactionsCommand command,
         CancellationToken cancellationToken = default)
@@ -318,6 +318,8 @@ public sealed partial class TitusBooksApiClient
             command,
             cancellationToken);
         await EnsureSuccessAsync(response, cancellationToken);
+        return await ReadRequiredJsonAsync<CategorizeImportedTransactionsResult>(
+            response, "Missing categorization count.", cancellationToken);
     }
 
     public async Task<CategorizationRuleSummary> CreateCategorizationRuleAsync(
