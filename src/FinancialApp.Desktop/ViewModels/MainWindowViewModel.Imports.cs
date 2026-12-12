@@ -68,6 +68,18 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private AccountSummary? selectedImportFeeAccount;
 
+    [ObservableProperty]
+    private AccountSummary? legacyPostingAccount;
+
+    [ObservableProperty]
+    private string inboxPostingAccounts = "Select transactions";
+
+    [ObservableProperty]
+    private bool needsLegacyAccount;
+
+    [ObservableProperty]
+    private bool showImportFeeAccount;
+
     private readonly IImportFilePicker? importFilePicker;
 
     private string? importCsvContent;
@@ -263,7 +275,7 @@ public sealed partial class MainWindowViewModel
     {
         var organization = SelectedOrganization;
         var loadVersion = Interlocked.Increment(ref importLoadVersion);
-        ImportedTransactions.Clear();
+        ClearInbox();
         if (apiClient is null || organization is null)
         {
             return;
@@ -289,6 +301,7 @@ public sealed partial class MainWindowViewModel
             {
                 var row = new ImportInboxItemViewModel(transaction);
                 SetImportAccountNames(row);
+                row.PropertyChanged += OnInboxRowChanged;
                 ImportedTransactions.Add(row);
             }
         }
@@ -387,6 +400,41 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private void ClearInbox()
+    {
+        foreach (var row in ImportedTransactions)
+        {
+            row.PropertyChanged -= OnInboxRowChanged;
+        }
+
+        ImportedTransactions.Clear();
+        UpdateInboxSelection();
+    }
+
+    private void OnInboxRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ImportInboxItemViewModel.IsSelected))
+        {
+            UpdateInboxSelection();
+        }
+    }
+
+    private void UpdateInboxSelection()
+    {
+        var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
+        var sources = selected.DistinctBy(row => row.Transaction.SourceAccountId).ToList();
+        NeedsLegacyAccount = sources.Count == 1 && sources[0].Transaction.SourceAccountId is null;
+        if (!NeedsLegacyAccount)
+        {
+            LegacyPostingAccount = null;
+        }
+
+        InboxPostingAccounts = sources.Count == 0 ? "Select transactions"
+            : sources.Any(row => row.Transaction.SourceAccountId is null) ? "Select unassigned rows separately"
+            : string.Join(", ", sources.Select(row => row.SourceAccountName));
+        ShowImportFeeAccount = selected.Any(row => row.Transaction.FeeAmount > 0);
+    }
+
     [RelayCommand]
     public async Task PostSelectedImportsAsync()
     {
@@ -396,19 +444,22 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        if (SelectedImportPostingAccount is null)
+        var selected = ImportedTransactions.Where(row => row.IsSelected).ToList();
+        if (selected.Count == 0 || selected.Any(row => row.Status != "categorized"))
         {
-            WorkspaceMessage = "Select the account where these transactions occurred.";
+            WorkspaceMessage = "Select only categorized transactions to post.";
             return;
         }
 
-        var selectedIds = ImportedTransactions
-            .Where(transaction => transaction.IsSelected)
-            .Select(transaction => transaction.Id)
-            .ToList();
-        if (selectedIds.Count == 0)
+        if (selected.Any(row => row.Transaction.SourceAccountId is null) && !NeedsLegacyAccount)
         {
-            WorkspaceMessage = "Select at least one categorized transaction to post.";
+            WorkspaceMessage = "Post unassigned rows separately and choose their posting account.";
+            return;
+        }
+
+        if (NeedsLegacyAccount && LegacyPostingAccount is null)
+        {
+            WorkspaceMessage = "Choose a posting account for these unassigned rows.";
             return;
         }
 
@@ -417,9 +468,9 @@ public sealed partial class MainWindowViewModel
             var result = await apiClient.PostImportedTransactionsAsync(
                 SelectedOrganization.Id,
                 new PostImportedTransactionsCommand(
-                    selectedIds,
-                    SelectedImportPostingAccount.Id,
-                    SelectedImportFeeAccount?.Id));
+                    selected.Select(row => row.Id).ToList(),
+                    NeedsLegacyAccount ? LegacyPostingAccount?.Id : null,
+                    ShowImportFeeAccount ? SelectedImportFeeAccount?.Id : null));
             ClearReport();
             ClearLedger();
             await LoadRegisterAsync();

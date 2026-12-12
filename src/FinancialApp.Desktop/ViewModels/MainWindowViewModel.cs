@@ -316,7 +316,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         SelectedImportPostingAccount = null;
         SelectedImportFeeAccount = null;
         SelectedReconciliationAccount = null;
-        ImportedTransactions.Clear();
+        ClearInbox();
         ImportPostingAccountOptions.Clear();
         ImportFeeAccountOptions.Clear();
         ReconciliationAccountOptions.Clear();

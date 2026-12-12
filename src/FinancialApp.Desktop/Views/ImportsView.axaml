@@ -256,9 +256,12 @@
                             BorderBrush="#87B7C9"/>
                     <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
                         <TextBlock Text="Posting account" FontSize="12" Foreground="#475569"/>
-                        <ComboBox PlaceholderText="Choose account"
+                        <TextBox IsVisible="{Binding !NeedsLegacyAccount}" IsReadOnly="True"
+                                 Text="{Binding InboxPostingAccounts, Mode=OneWay}"
+                                 ToolTip.Tip="{Binding InboxPostingAccounts}"/>
+                        <ComboBox IsVisible="{Binding NeedsLegacyAccount}" PlaceholderText="Choose account for unassigned rows"
                                   ItemsSource="{Binding ImportPostingAccountOptions}"
-                                  SelectedItem="{Binding SelectedImportPostingAccount}">
+                                  SelectedItem="{Binding LegacyPostingAccount}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="api:AccountSummary">
                                     <TextBlock Text="{Binding Name}"/>
@@ -269,7 +272,7 @@
                     <Button Grid.Row="0" Grid.Column="3" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
                             Command="{Binding CategorizeSelectedImportsCommand}"
                             Content="Categorize selected"/>
-                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3">
+                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3" IsVisible="{Binding ShowImportFeeAccount}">
                         <TextBlock Text="Merchant fee account" FontSize="12" Foreground="#475569"/>
                         <ComboBox PlaceholderText="For PayPal sales"
                                   ItemsSource="{Binding ImportFeeAccountOptions}"

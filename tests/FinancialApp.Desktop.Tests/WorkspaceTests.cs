@@ -12,6 +12,59 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task InboxFollowsCheckedSourcesWithoutChangingCsvSetup()
+    {
+        var company = Company();
+        var bank = new AccountSummary(Guid.NewGuid(), company.Id, "Checking", "Asset", null, "USD", true);
+        var wallet = bank with { Id = Guid.NewGuid(), Name = "PayPal Balance" };
+        var row = new ImportedTransactionSummary(Guid.NewGuid(), null, "Bank", null, null, "other",
+            Date, "Example", 20, null, null, null, null, "USD", "categorized", Guid.NewGuid(), null, bank.Id);
+        var imports = new[]
+        {
+            row,
+            row with { Id = Guid.NewGuid(), SourceAccountId = wallet.Id, FeeAmount = 1 },
+            row with { Id = Guid.NewGuid(), SourceAccountId = null }
+        };
+        var posts = 0;
+        using var client = Client(path =>
+        {
+            if (path.EndsWith("/accounts")) return Json(new[] { bank, wallet });
+            if (path.EndsWith("/post"))
+            {
+                posts++;
+                return Json(new PostImportedTransactionsResult(2, []));
+            }
+            if (path.Contains("/imports/transactions")) return Json(imports);
+            return Json(Array.Empty<AccountRegisterEntrySummary>());
+        });
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+        {
+            SelectedOrganization = company
+        };
+        await model.LoadAccountsAsync();
+        await model.LoadImportedTransactionsAsync();
+        model.SelectedImportPostingAccount = wallet;
+        var rows = model.ImportedTransactions;
+        rows[0].IsSelected = true;
+        Assert.Equal("Checking", model.InboxPostingAccounts);
+        Assert.False(model.ShowImportFeeAccount);
+        rows[1].IsSelected = true;
+        Assert.Equal("Checking, PayPal Balance", model.InboxPostingAccounts);
+        Assert.True(model.ShowImportFeeAccount);
+        Assert.Equal(wallet, model.SelectedImportPostingAccount);
+        rows[2].IsSelected = true;
+        await model.PostSelectedImportsAsync();
+        Assert.Equal(0, posts);
+        rows[2].IsSelected = false;
+        await model.PostSelectedImportsAsync();
+        Assert.Equal(1, posts);
+        Assert.Equal("Select transactions", model.InboxPostingAccounts);
+        rows[2].IsSelected = true;
+        Assert.True(model.NeedsLegacyAccount);
+        Assert.Null(model.LegacyPostingAccount);
+    }
+
+    [Fact]
     public async Task AsOfStatementsExcludeJournalFiltersAndChangingCompanyClearsAdjustment()
     {
         var company = Company();

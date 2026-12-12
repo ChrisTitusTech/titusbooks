@@ -251,6 +251,7 @@ public sealed partial class MainWindowViewModel
 
         RefreshTransactionAccountOptions();
         RefreshImportPostingAccountOptions();
+        UpdateInboxSelection();
         RefreshImportFeeAccountOptions();
         RefreshReconciliationAccountOptions();
     }
