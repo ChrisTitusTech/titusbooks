@@ -1,3 +1,5 @@
+using FinancialApp.Core.Accounting;
+using Npgsql;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace FinancialApp.Api.Errors;
@@ -16,6 +18,20 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        var message = exception switch
+        {
+            AccountingException accounting => accounting.Message,
+            PostgresException { SqlState: "TB001" } => "The accounting period is closed. Choose a later date.",
+            PostgresException { ConstraintName: "one_reversal" } => "That adjustment has already been reversed.",
+            _ => null
+        };
+        if (message is not null)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await httpContext.Response.WriteAsJsonAsync(new { error = message }, cancellationToken);
+            return true;
+        }
+
         logger.LogError(
             "Unhandled API request failure of type {ExceptionType}. Trace ID: {TraceId}",
             exception.GetType().Name,

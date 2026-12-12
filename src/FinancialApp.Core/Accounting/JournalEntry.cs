@@ -12,6 +12,10 @@ public sealed record JournalEntry
 
     public Guid? SourceImportedTransactionId { get; init; }
 
+    public bool IsAdjustment { get; init; }
+
+    public Guid? ReversesId { get; init; }
+
     public bool IsVoid { get; init; }
 
     public DateTimeOffset? VoidedAt { get; init; }

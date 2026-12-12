@@ -26,6 +26,8 @@ if (!string.IsNullOrWhiteSpace(postgresConnectionString))
     builder.Services.AddScoped<IOrganizationRepository, PostgresOrganizationRepository>();
     builder.Services.AddScoped<IAccountRepository, PostgresAccountRepository>();
     builder.Services.AddScoped<IJournalEntryRepository, PostgresJournalEntryRepository>();
+    builder.Services.AddScoped<ILedgerRepository, PostgresLedgerRepository>();
+    builder.Services.AddScoped<AdjustmentService>();
     builder.Services.AddScoped<IImportRepository, PostgresImportRepository>();
     builder.Services.AddScoped<IImportPostingRepository, PostgresImportPostingRepository>();
     builder.Services.AddScoped<ICategorizationRuleRepository, PostgresCategorizationRuleRepository>();
@@ -55,6 +57,7 @@ app.MapOrganizationEndpoints();
 app.MapAccountEndpoints();
 app.MapTransactionEndpoints();
 app.MapReportEndpoints();
+app.MapLedgerEndpoints();
 app.MapImportEndpoints();
 app.MapCategorizationRuleEndpoints();
 app.MapReconciliationEndpoints();

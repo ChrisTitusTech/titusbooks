@@ -20,6 +20,33 @@ namespace FinancialApp.Api.Tests;
 public sealed class OrganizationEndpointTests
 {
     [Fact]
+    public async Task AdjustmentsMustBalanceAndCanBeReversedOnlyOnce()
+    {
+        await using var factory = CreateFactory(new InMemoryRepositories());
+        using var client = factory.CreateClient();
+        var id = await CreateOrganizationAsync(client);
+        var response = await client.PostAsync($"/organizations/{id}/accounts/defaults", null);
+        var accounts = (await response.Content.ReadFromJsonAsync<SeedAccountsResponse>())!.CreatedAccounts;
+        var path = $"/organizations/{id}/journal-entries";
+        var debit = new JournalLineDraft { AccountId = accounts[0].Id, Debit = 35 };
+        var credit = new JournalLineDraft { AccountId = accounts[1].Id, Credit = 34 };
+        var date = new DateOnly(2026, 1, 1);
+        var invalid = await client.PostAsJsonAsync($"{path}/adjustments", new Adjustment(date, "Test", [debit, credit]));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var valid = await client.PostAsJsonAsync($"{path}/adjustments",
+            new Adjustment(date, "Test", [debit, credit with { Credit = 35 }]));
+        var entry = await valid.Content.ReadFromJsonAsync<JournalEntryResponse>();
+        var reverse = $"{path}/{entry!.Id}/reverse";
+        var reason = new Reversal(date, "Correct posting");
+        var result = await client.PostAsJsonAsync(reverse, reason);
+        var correction = await result.Content.ReadFromJsonAsync<JournalEntryResponse>();
+        Assert.Contains(correction!.Lines, line => line.AccountId == debit.AccountId && line.Credit == 35);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(reverse, reason)).StatusCode);
+        var original = await client.GetFromJsonAsync<LedgerLine[]>($"{path}/{entry.Id}");
+        Assert.All(original!, line => Assert.Equal(correction.Id, line.ReversedById));
+    }
+
+    [Fact]
     public async Task SeedDefaultAccounts_UsesCompanyCurrency()
     {
         await using var factory = CreateFactory(new InMemoryRepositories());
@@ -784,6 +811,8 @@ public sealed class OrganizationEndpointTests
                     services.AddSingleton<IJournalEntryRepository>(repositories);
                     services.AddSingleton<DefaultChartOfAccountsSeeder>();
                     services.AddSingleton<AccountingService>();
+                    services.AddSingleton<ILedgerRepository>(repositories);
+                    services.AddSingleton<AdjustmentService>();
                     services.AddSingleton<IFinancialReportRepository>(repositories);
                     services.AddSingleton<FinancialReportService>();
                     services.AddSingleton<IImportRepository>(repositories);
@@ -804,6 +833,7 @@ public sealed class OrganizationEndpointTests
         IOrganizationRepository,
         IAccountRepository,
         IJournalEntryRepository,
+        ILedgerRepository,
         IImportRepository,
         IImportPostingRepository,
         ICategorizationRuleRepository,
@@ -891,6 +921,22 @@ public sealed class OrganizationEndpointTests
         {
             return Task.FromResult<IReadOnlyList<Account>>(
                 accounts.Where(account => account.OrganizationId == organizationId).ToList());
+        }
+
+        public Task<IReadOnlyList<LedgerLine>> ReadAsync(
+            Guid organizationId, DateOnly? startDate, DateOnly? endDate, Guid? accountId, Guid? entryId, CancellationToken token)
+        {
+            var lines = from entry in journalEntries
+                        where entry.OrganizationId == organizationId && (entryId == null || entry.Id == entryId)
+                            && (startDate == null || entry.EntryDate >= startDate) && (endDate == null || entry.EntryDate <= endDate)
+                        from line in entry.Lines
+                        where accountId == null || line.AccountId == accountId
+                        join account in accounts on line.AccountId equals account.Id
+                        select new LedgerLine(entry.Id, entry.EntryDate, entry.Memo, account.Id, account.Name,
+                            account.AccountType.ToString(), line.Debit, line.Credit, entry.IsAdjustment,
+                            entry.SourceImportedTransactionId, entry.ReversesId,
+                            journalEntries.SingleOrDefault(other => other.ReversesId == entry.Id)?.Id);
+            return Task.FromResult<IReadOnlyList<LedgerLine>>(lines.ToList());
         }
 
         public Task AddAsync(JournalEntry journalEntry, CancellationToken cancellationToken = default)

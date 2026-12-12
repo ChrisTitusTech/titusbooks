@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using FinancialApp.Core.Api;
 
 namespace FinancialApp.Reports;
 
@@ -21,6 +22,45 @@ public static class ReportCsvExporter
         var csv = CreateHeader(title, report.StartDate, report.EndDate);
         AppendSection(csv, title, report.Accounts);
         AppendTotal(csv, "Total", report.Total);
+        return csv.ToString();
+    }
+
+    public static string Export(string name, DateOnly? start, DateOnly end, LedgerReport report)
+    {
+        var csv = new StringBuilder();
+        csv.AppendLine($"Report,{Escape(name)}");
+        if (start.HasValue)
+        {
+            csv.AppendLine($"Start Date,{start:yyyy-MM-dd}");
+        }
+
+        csv.AppendLine($"End Date,{end:yyyy-MM-dd}");
+        if (name == "general-ledger")
+        {
+            csv.AppendLine("Date,Entry,Source,Memo,Account,Debit,Credit");
+            foreach (var line in report.Lines)
+            {
+                csv.AppendLine(FormattableString.Invariant(
+                    $"{line.EntryDate:yyyy-MM-dd},{line.EntryId},{line.Source},{Escape(line.Memo ?? "")},{Escape(line.AccountName)},{line.Debit:0.00},{line.Credit:0.00}"));
+            }
+
+            csv.Append(",,,,");
+        }
+        else
+        {
+            csv.AppendLine(name == "balance-sheet"
+                ? "Section,Account,Assets,Liabilities and equity"
+                : "Section,Account,Debit,Credit");
+            foreach (var row in report.Balances)
+            {
+                csv.AppendLine(FormattableString.Invariant(
+                    $"{row.Section},{Escape(row.Account)},{row.Debit:0.00},{row.Credit:0.00}"));
+            }
+
+            csv.Append(',');
+        }
+
+        csv.AppendLine(FormattableString.Invariant($"Total,{report.TotalDebits:0.00},{report.TotalCredits:0.00}"));
         return csv.ToString();
     }
 
