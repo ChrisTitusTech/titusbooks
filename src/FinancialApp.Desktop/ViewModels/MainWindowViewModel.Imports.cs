@@ -1,0 +1,589 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FinancialApp.Core.Api;
+using FinancialApp.Core.Application;
+using FinancialApp.Desktop.Services;
+using FinancialApp.Importers;
+
+namespace FinancialApp.Desktop.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private const string UnmappedColumn = "(Not mapped)";
+
+    [ObservableProperty]
+    private int importTab;
+
+    [ObservableProperty]
+    private string importSource = "Generic CSV";
+
+    [ObservableProperty]
+    private string? importFileName;
+
+    [ObservableProperty]
+    private string? selectedDateColumn;
+
+    [ObservableProperty]
+    private string? selectedDescriptionColumn;
+
+    [ObservableProperty]
+    private string? selectedAmountColumn;
+
+    [ObservableProperty]
+    private string? selectedDebitColumn;
+
+    [ObservableProperty]
+    private string? selectedCreditColumn;
+
+    [ObservableProperty]
+    private string? selectedSourceIdColumn;
+
+    [ObservableProperty]
+    private string? selectedCurrencyColumn;
+
+    [ObservableProperty]
+    private string? selectedBalanceColumn;
+
+    [ObservableProperty]
+    private string defaultImportCurrency = "USD";
+
+    [ObservableProperty]
+    private int importValidCount;
+
+    [ObservableProperty]
+    private int importErrorCount;
+
+    [ObservableProperty]
+    private int importSkippedCount;
+
+    [ObservableProperty]
+    private string selectedImportStatusFilter = "Pending";
+
+    [ObservableProperty]
+    private AccountSummary? selectedImportCategory;
+
+    [ObservableProperty]
+    private AccountSummary? selectedImportPostingAccount;
+
+    [ObservableProperty]
+    private AccountSummary? selectedImportFeeAccount;
+
+    private readonly IImportFilePicker? importFilePicker;
+
+    private string? importCsvContent;
+    private int previewVersion;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ImportCsvCommand))]
+    private bool canImportCsv;
+    private bool skipBalanceOnlyImportRows;
+
+    private int importLoadVersion;
+
+    public ObservableCollection<string> CsvHeaders { get; } = [];
+
+    public IReadOnlyList<string> ImportProfiles { get; } =
+        CsvImportProfiles.All.Select(profile => profile.Name).ToList();
+
+    public ObservableCollection<CsvImportPreviewRowSummary> ImportPreviewRows { get; } = [];
+
+    public ObservableCollection<ImportInboxItemViewModel> ImportedTransactions { get; } = [];
+
+    public ObservableCollection<AccountSummary> ImportPostingAccountOptions { get; } = [];
+
+    public ObservableCollection<AccountSummary> ImportFeeAccountOptions { get; } = [];
+
+    public IReadOnlyList<string> ImportStatusFilters { get; } =
+    [
+        "All",
+        "Pending",
+        "Categorized",
+        "Duplicate"
+    ];
+
+    [RelayCommand]
+    public async Task ChooseImportFileAsync()
+    {
+        if (apiClient is null || importFilePicker is null)
+        {
+            WorkspaceMessage = "CSV file selection is not available.";
+            return;
+        }
+
+        try
+        {
+            var organization = SelectedOrganization;
+            var file = await importFilePicker.PickCsvAsync();
+            if (file is null)
+            {
+                WorkspaceMessage = "CSV selection canceled.";
+                return;
+            }
+
+            if (organization != SelectedOrganization)
+            {
+                return;
+            }
+
+            ResetImportPreview();
+            importCsvContent = null;
+            ImportFileName = null;
+            CsvHeaders.Clear();
+            var headers = await apiClient.ReadCsvHeadersAsync(file.Content);
+            if (organization != SelectedOrganization)
+            {
+                return;
+            }
+
+            importCsvContent = file.Content;
+            ImportFileName = file.FileName;
+            ReplaceCsvHeaders(headers);
+            ApplySuggestedMappings(headers);
+            WorkspaceMessage = $"Loaded {file.FileName}. Map the columns, then preview.";
+        }
+        catch (Exception exception) when (IsApiError(exception) || exception is IOException)
+        {
+            ShowError(exception);
+        }
+    }
+
+    [RelayCommand]
+    public async Task PreviewImportAsync()
+    {
+        if (!TryCreateImportCommand(out var organizationId, out var command))
+        {
+            return;
+        }
+
+        ResetImportPreview();
+        var version = previewVersion;
+        try
+        {
+            var preview = await apiClient!.PreviewCsvImportAsync(organizationId, command);
+            if (version != previewVersion || organizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
+            ImportPreviewRows.Clear();
+            foreach (var row in preview.Rows)
+            {
+                ImportPreviewRows.Add(row);
+            }
+
+            CanImportCsv = preview.ValidCount > 0;
+            ImportValidCount = preview.ValidCount;
+            ImportErrorCount = preview.ErrorCount;
+            ImportSkippedCount = preview.SkippedCount;
+            WorkspaceMessage =
+                $"Preview ready: {preview.ValidCount} valid, {preview.SkippedCount} skipped, {preview.ErrorCount} errors.";
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            ShowError(exception);
+        }
+    }
+
+    private void ResetImportPreview()
+    {
+        previewVersion++;
+        CanImportCsv = false;
+        ImportPreviewRows.Clear();
+        ImportValidCount = ImportErrorCount = ImportSkippedCount = 0;
+    }
+
+    partial void OnSelectedDateColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedDescriptionColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedAmountColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedDebitColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedCreditColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedSourceIdColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedCurrencyColumnChanged(string? value) => ResetImportPreview();
+    partial void OnSelectedBalanceColumnChanged(string? value) => ResetImportPreview();
+    partial void OnDefaultImportCurrencyChanged(string value) => ResetImportPreview();
+
+    [RelayCommand(CanExecute = nameof(CanImportCsv))]
+    public async Task ImportCsvAsync()
+    {
+        if (!TryCreateImportCommand(out var organizationId, out var command))
+        {
+            return;
+        }
+
+        if (!CanImportCsv)
+        {
+            WorkspaceMessage = "Preview the current file and mapping before importing.";
+            return;
+        }
+
+        CanImportCsv = false;
+        try
+        {
+            var result = await apiClient!.ImportCsvAsync(organizationId, command);
+            if (organizationId != SelectedOrganization?.Id)
+            {
+                return;
+            }
+
+            ImportTab = 1;
+            WorkspaceMessage =
+                $"Import complete: {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
+            if (SelectedImportStatusFilter != "All" && CurrentPage == NavigationPage.Imports)
+            {
+                SelectedImportStatusFilter = "All";
+            }
+            else
+            {
+                await LoadImportedTransactionsAsync();
+            }
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            ShowError(exception);
+        }
+    }
+
+    [RelayCommand]
+    public async Task LoadImportedTransactionsAsync()
+    {
+        var organization = SelectedOrganization;
+        var loadVersion = Interlocked.Increment(ref importLoadVersion);
+        ImportedTransactions.Clear();
+        if (apiClient is null || organization is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var status = string.Equals(
+                SelectedImportStatusFilter,
+                "All",
+                StringComparison.OrdinalIgnoreCase)
+                ? null
+                : SelectedImportStatusFilter;
+            var transactions = await apiClient.ListImportedTransactionsAsync(
+                organization.Id,
+                status);
+            if (loadVersion != importLoadVersion)
+            {
+                return;
+            }
+
+            foreach (var transaction in transactions)
+            {
+                ImportedTransactions.Add(new ImportInboxItemViewModel(transaction) { CategoryName = CategoryName(transaction) });
+            }
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            if (loadVersion == importLoadVersion)
+            {
+                ShowError(exception);
+            }
+        }
+    }
+
+    [RelayCommand]
+    public async Task CategorizeSelectedImportsAsync()
+    {
+        if (apiClient is null || SelectedOrganization is null)
+        {
+            WorkspaceMessage = "Select an organization first.";
+            return;
+        }
+
+        if (SelectedImportCategory is null)
+        {
+            WorkspaceMessage = "Select a category first.";
+            return;
+        }
+
+        var selectedIds = ImportedTransactions
+            .Where(transaction => transaction.IsSelected)
+            .Select(transaction => transaction.Id)
+            .ToList();
+        if (selectedIds.Count == 0)
+        {
+            WorkspaceMessage = "Select at least one imported transaction.";
+            return;
+        }
+
+        try
+        {
+            var category = SelectedImportCategory;
+            await apiClient.CategorizeImportedTransactionsAsync(
+                SelectedOrganization.Id,
+                new CategorizeImportedTransactionsCommand(
+                    selectedIds,
+                    SelectedImportCategory.Id));
+            WorkspaceMessage =
+                $"{selectedIds.Count} imported transaction(s) categorized as {category.Name}.";
+            await LoadImportedTransactionsAsync();
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            ShowError(exception);
+        }
+    }
+
+    [RelayCommand]
+    public async Task CreateRuleFromSelectedImportAsync()
+    {
+        if (apiClient is null || SelectedOrganization is null)
+        {
+            WorkspaceMessage = "Select an organization first.";
+            return;
+        }
+
+        if (SelectedImportCategory is null)
+        {
+            WorkspaceMessage = "Select a category for the rule.";
+            return;
+        }
+
+        var selected = ImportedTransactions
+            .Where(transaction => transaction.IsSelected)
+            .ToList();
+        if (selected.Count != 1)
+        {
+            WorkspaceMessage = "Select exactly one imported transaction to create a rule.";
+            return;
+        }
+
+        try
+        {
+            var transaction = selected[0];
+            var rule = await apiClient.CreateCategorizationRuleAsync(
+                SelectedOrganization.Id,
+                new CreateCategorizationRuleCommand(
+                    $"Match {transaction.Description}",
+                    "description",
+                    "contains",
+                    transaction.Description,
+                    SelectedImportCategory.Id));
+            WorkspaceMessage = $"Rule '{rule.Name}' created for future imports.";
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            ShowError(exception);
+        }
+    }
+
+    [RelayCommand]
+    public async Task PostSelectedImportsAsync()
+    {
+        if (apiClient is null || SelectedOrganization is null)
+        {
+            WorkspaceMessage = "Select an organization first.";
+            return;
+        }
+
+        if (SelectedImportPostingAccount is null)
+        {
+            WorkspaceMessage = "Select the account where these transactions occurred.";
+            return;
+        }
+
+        var selectedIds = ImportedTransactions
+            .Where(transaction => transaction.IsSelected)
+            .Select(transaction => transaction.Id)
+            .ToList();
+        if (selectedIds.Count == 0)
+        {
+            WorkspaceMessage = "Select at least one categorized transaction to post.";
+            return;
+        }
+
+        try
+        {
+            var result = await apiClient.PostImportedTransactionsAsync(
+                SelectedOrganization.Id,
+                new PostImportedTransactionsCommand(
+                    selectedIds,
+                    SelectedImportPostingAccount.Id,
+                    SelectedImportFeeAccount?.Id));
+            ClearReport();
+            ClearLedger();
+            await LoadRegisterAsync();
+            WorkspaceMessage = $"{result.PostedCount} imported transaction(s) posted.";
+            await LoadImportedTransactionsAsync();
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            ShowError(exception);
+        }
+    }
+
+    partial void OnSelectedImportStatusFilterChanged(string value)
+    {
+        if (CurrentPage == NavigationPage.Imports)
+        {
+            _ = LoadImportedTransactionsAsync();
+        }
+    }
+
+    partial void OnImportSourceChanged(string value)
+    {
+        ResetImportPreview();
+        if (CsvHeaders.Count > 1)
+        {
+            try
+            {
+                ApplySuggestedMappings(CsvHeaders.Skip(1).ToList());
+                WorkspaceMessage = $"{value} profile applied.";
+            }
+            catch (InvalidOperationException exception)
+            {
+                SelectedDateColumn = SelectedDescriptionColumn = UnmappedColumn;
+                SelectedAmountColumn = SelectedDebitColumn = SelectedCreditColumn = UnmappedColumn;
+                SelectedSourceIdColumn = SelectedCurrencyColumn = SelectedBalanceColumn = UnmappedColumn;
+                skipBalanceOnlyImportRows = false;
+                ShowError(exception);
+            }
+        }
+    }
+
+    private void RefreshImportPostingAccountOptions()
+    {
+        var selectedId = SelectedImportPostingAccount?.Id;
+        ImportPostingAccountOptions.Clear();
+        foreach (var account in Accounts.Where(account =>
+                     account.IsActive
+                     && account.AccountType is "Asset" or "Liability" or "Equity"))
+        {
+            ImportPostingAccountOptions.Add(account);
+        }
+
+        SelectedImportPostingAccount = ImportPostingAccountOptions
+            .FirstOrDefault(account => account.Id == selectedId);
+    }
+
+    private void RefreshImportFeeAccountOptions()
+    {
+        var selectedId = SelectedImportFeeAccount?.Id;
+        ImportFeeAccountOptions.Clear();
+        foreach (var account in Accounts.Where(account =>
+                     account.IsActive && account.AccountType == "Expense"))
+        {
+            ImportFeeAccountOptions.Add(account);
+        }
+
+        SelectedImportFeeAccount = ImportFeeAccountOptions
+            .FirstOrDefault(account => account.Id == selectedId)
+            ?? ImportFeeAccountOptions.FirstOrDefault(account =>
+                string.Equals(account.Name, "Merchant Fees", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool TryCreateImportCommand(
+        out Guid organizationId,
+        out CsvImportCommand command)
+    {
+        organizationId = SelectedOrganization?.Id ?? Guid.Empty;
+        command = null!;
+
+        if (apiClient is null || SelectedOrganization is null)
+        {
+            WorkspaceMessage = "Select a company first.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(importCsvContent) || string.IsNullOrWhiteSpace(ImportFileName))
+        {
+            WorkspaceMessage = "Choose a CSV file first.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(ImportSource))
+        {
+            WorkspaceMessage = "Enter an import source name.";
+            return false;
+        }
+
+        var defaultCurrency = DefaultImportCurrency.Trim().ToUpperInvariant();
+        if (defaultCurrency.Length != 3 || defaultCurrency.Any(character => !char.IsAsciiLetter(character)))
+        {
+            WorkspaceMessage = "Default currency must use a three-letter code.";
+            return false;
+        }
+
+        var dateColumn = NormalizeOptionalColumn(SelectedDateColumn);
+        var descriptionColumn = NormalizeOptionalColumn(SelectedDescriptionColumn);
+        if (dateColumn is null || descriptionColumn is null)
+        {
+            WorkspaceMessage = "Map the date and description columns.";
+            return false;
+        }
+
+        var amountColumn = NormalizeOptionalColumn(SelectedAmountColumn);
+        var debitColumn = NormalizeOptionalColumn(SelectedDebitColumn);
+        var creditColumn = NormalizeOptionalColumn(SelectedCreditColumn);
+        if (amountColumn is null && debitColumn is null && creditColumn is null)
+        {
+            WorkspaceMessage = "Map an amount column or debit/credit columns.";
+            return false;
+        }
+
+        if (amountColumn is not null && (debitColumn is not null || creditColumn is not null))
+        {
+            WorkspaceMessage = "Use either one amount column or debit/credit columns.";
+            return false;
+        }
+
+        command = new CsvImportCommand(
+            ImportSource.Trim(),
+            ImportFileName,
+            importCsvContent,
+            new CsvColumnMappingCommand(
+                dateColumn,
+                descriptionColumn,
+                amountColumn,
+                debitColumn,
+                creditColumn,
+                NormalizeOptionalColumn(SelectedSourceIdColumn),
+                NormalizeOptionalColumn(SelectedCurrencyColumn),
+                defaultCurrency,
+                NormalizeOptionalColumn(SelectedBalanceColumn),
+                skipBalanceOnlyImportRows));
+        return true;
+    }
+
+    private void ReplaceCsvHeaders(IEnumerable<string> headers)
+    {
+        CsvHeaders.Clear();
+        CsvHeaders.Add(UnmappedColumn);
+        foreach (var header in headers)
+        {
+            CsvHeaders.Add(header);
+        }
+    }
+
+    private void ApplySuggestedMappings(IReadOnlyList<string> headers)
+    {
+        var mapping = CsvImportProfiles.Get(ImportSource).CreateMapping(headers);
+        SelectedDateColumn = ToSelectedColumn(mapping.DateColumn);
+        SelectedDescriptionColumn = ToSelectedColumn(mapping.DescriptionColumn);
+        SelectedAmountColumn = mapping.AmountColumn ?? UnmappedColumn;
+        SelectedDebitColumn = mapping.DebitColumn ?? UnmappedColumn;
+        SelectedCreditColumn = mapping.CreditColumn ?? UnmappedColumn;
+        SelectedSourceIdColumn = mapping.SourceTransactionIdColumn ?? UnmappedColumn;
+        SelectedCurrencyColumn = mapping.CurrencyColumn ?? UnmappedColumn;
+        SelectedBalanceColumn = mapping.BalanceColumn ?? UnmappedColumn;
+        skipBalanceOnlyImportRows = mapping.SkipBalanceOnlyRows;
+    }
+
+    private static string ToSelectedColumn(string? column)
+    {
+        return string.IsNullOrWhiteSpace(column) ? UnmappedColumn : column;
+    }
+
+    private static string? NormalizeOptionalColumn(string? column)
+    {
+        return string.IsNullOrWhiteSpace(column) || column == UnmappedColumn ? null : column;
+    }
+
+    private string? CategoryName(ImportedTransactionSummary transaction) =>
+        Accounts.FirstOrDefault(account => account.Id == transaction.CategoryAccountId)?.Name;
+}

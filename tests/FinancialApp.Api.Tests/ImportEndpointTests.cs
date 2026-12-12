@@ -1,0 +1,277 @@
+using System.Net;
+using System.Net.Http.Json;
+using FinancialApp.Api.Accounting;
+using FinancialApp.Api.Categorization;
+using FinancialApp.Api.Imports;
+using FinancialApp.Api.Organizations;
+using FinancialApp.Core.Accounting;
+using FinancialApp.Core.Categorization;
+using FinancialApp.Core.Imports;
+using FinancialApp.Core.Organizations;
+using FinancialApp.Core.Reconciliation;
+using FinancialApp.Importers;
+using FinancialApp.Reports;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using static FinancialApp.Api.Tests.EndpointTestSupport;
+
+namespace FinancialApp.Api.Tests;
+
+public sealed class ImportEndpointTests
+{
+    [Fact]
+    public async Task CsvImport_PreviewsImportsAndDetectsDuplicates()
+    {
+        var repositories = new InMemoryRepositories();
+        await using var factory = CreateFactory(repositories);
+        using var client = factory.CreateClient();
+        var organizationId = await CreateOrganizationAsync(client);
+        var request = new CsvImportApiRequest(
+            "Generic CSV",
+            "fake.csv",
+            """
+            Date,Description,Amount,Balance
+            2026-06-01,Office supplies,-42.00,958.00
+            invalid,Bad date,10.00,968.00
+            """,
+            new CsvColumnMappingRequest(
+                "Date",
+                "Description",
+                AmountColumn: "Amount",
+                BalanceColumn: "Balance"));
+
+        var previewResponse = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv/preview",
+            request);
+        var preview = await previewResponse.Content.ReadFromJsonAsync<CsvImportPreviewResponse>();
+        var firstImportResponse = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv",
+            request);
+        var firstImport = await firstImportResponse.Content.ReadFromJsonAsync<CsvImportResultResponse>();
+        var secondImportResponse = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv",
+            request);
+        var secondImport = await secondImportResponse.Content.ReadFromJsonAsync<CsvImportResultResponse>();
+        var listResponse = await client.GetAsync(
+            $"/organizations/{organizationId}/imports/transactions");
+        var transactions = await listResponse.Content.ReadFromJsonAsync<List<ImportedTransactionResponse>>();
+
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        Assert.NotNull(preview);
+        Assert.Equal(1, preview.ValidCount);
+        Assert.Equal(1, preview.ErrorCount);
+        Assert.Equal(HttpStatusCode.OK, firstImportResponse.StatusCode);
+        Assert.NotNull(firstImport);
+        Assert.Equal(1, firstImport.PendingCount);
+        Assert.Equal(1, firstImport.ErrorCount);
+        Assert.Equal(0, firstImport.DuplicateCount);
+        Assert.NotNull(secondImport);
+        Assert.Equal(0, secondImport.PendingCount);
+        Assert.Equal(1, secondImport.DuplicateCount);
+        Assert.NotNull(transactions);
+        var transaction = Assert.Single(transactions);
+        Assert.Equal("pending", transaction.Status);
+        Assert.Equal(-42m, transaction.Amount);
+        Assert.Equal(958m, transaction.Balance);
+    }
+
+    [Fact]
+    public async Task CsvHeaders_ReturnsHeaderNames()
+    {
+        var repositories = new InMemoryRepositories();
+        await using var factory = CreateFactory(repositories);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/imports/csv/headers",
+            new CsvHeadersRequest("Date,Description,Amount\n2026-06-01,Test,1.00"));
+        var headers = await response.Content.ReadFromJsonAsync<List<string>>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["Date", "Description", "Amount"], headers);
+    }
+
+    [Fact]
+    public async Task PayPalCsvImport_NormalizesCompletedBalanceTransactions()
+    {
+        var repositories = new InMemoryRepositories();
+        await using var factory = CreateFactory(repositories);
+        using var client = factory.CreateClient();
+        var organizationId = await CreateOrganizationAsync(client);
+        var request = new CsvImportApiRequest(
+            "PayPal",
+            "paypal.csv",
+            """
+            Date,Time,TimeZone,Name,Type,Status,Currency,Gross,Fee,Net,Transaction ID,Reference Txn ID,Balance Impact
+            06/01/2026,10:15:30,CDT,Fake Customer,Express Checkout Payment,Completed,USD,100.00,-3.49,96.51,PAY-001,,Credit
+            06/02/2026,11:00:00,CDT,Pending Customer,Express Checkout Payment,Pending,USD,12.00,0.00,12.00,PENDING-001,,Credit
+            """,
+            new CsvColumnMappingRequest(
+                "Date",
+                "Name",
+                AmountColumn: "Net",
+                SourceTransactionIdColumn: "Transaction ID",
+                CurrencyColumn: "Currency"));
+
+        var response = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv",
+            request);
+        var result = await response.Content.ReadFromJsonAsync<CsvImportResultResponse>();
+        var transactions = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal(1, result.PendingCount);
+        Assert.Equal(1, result.SkippedCount);
+        var transaction = Assert.Single(transactions!);
+        Assert.Equal("payment", transaction.Kind);
+        Assert.Equal(100m, transaction.GrossAmount);
+        Assert.Equal(3.49m, transaction.FeeAmount);
+        Assert.Equal(96.51m, transaction.NetAmount);
+    }
+
+    [Fact]
+    public async Task CategorizationRule_AppliesToFutureImports()
+    {
+        var repositories = new InMemoryRepositories();
+        await using var factory = CreateFactory(repositories);
+        using var client = factory.CreateClient();
+        var organizationId = await CreateOrganizationAsync(client);
+        var category = await CreateAccountAsync(
+            client,
+            organizationId,
+            "Office Supplies",
+            "Expense");
+
+        var createRuleResponse = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/categorization-rules",
+            new CreateCategorizationRuleRequest(
+                "Office purchases",
+                "description",
+                "contains",
+                "office",
+                category.Id,
+                10));
+        var rule = await createRuleResponse.Content.ReadFromJsonAsync<CategorizationRuleResponse>();
+        Assert.Equal(organizationId, rule!.OrganizationId);
+        var importResponse = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv",
+            new CsvImportApiRequest(
+                "Generic CSV",
+                "fake.csv",
+                "Date,Description,Amount\n2026-06-01,ACME OFFICE STORE,-42.00",
+                new CsvColumnMappingRequest(
+                    "Date",
+                    "Description",
+                    AmountColumn: "Amount")));
+        var importResult = await importResponse.Content.ReadFromJsonAsync<CsvImportResultResponse>();
+        var transactions = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions");
+
+        Assert.Equal(HttpStatusCode.Created, createRuleResponse.StatusCode);
+        Assert.NotNull(rule);
+        Assert.Equal(HttpStatusCode.OK, importResponse.StatusCode);
+        Assert.NotNull(importResult);
+        Assert.Equal(0, importResult.PendingCount);
+        Assert.Equal(1, importResult.CategorizedCount);
+        var transaction = Assert.Single(transactions!);
+        Assert.Equal("categorized", transaction.Status);
+        Assert.Equal(category.Id, transaction.CategoryAccountId);
+        Assert.Equal(rule.Id, transaction.MatchedRuleId);
+    }
+
+    [Fact]
+    public async Task ImportInbox_CategorizesSelectedTransactionsAndFiltersByStatus()
+    {
+        var repositories = new InMemoryRepositories();
+        await using var factory = CreateFactory(repositories);
+        using var client = factory.CreateClient();
+        var organizationId = await CreateOrganizationAsync(client);
+        var category = await CreateAccountAsync(
+            client,
+            organizationId,
+            "Office Supplies",
+            "Expense");
+        await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv",
+            new CsvImportApiRequest(
+                "Generic CSV",
+                "fake.csv",
+                """
+                Date,Description,Amount
+                2026-06-01,Office store,-42.00
+                2026-06-02,Coffee shop,-8.00
+                """,
+                new CsvColumnMappingRequest(
+                    "Date",
+                    "Description",
+                    AmountColumn: "Amount")));
+        var pending = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions?status=pending");
+
+        var categorizeResponse = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/transactions/categorize",
+            new CategorizeImportedTransactionsRequest(
+                [pending![0].Id, pending[1].Id],
+                category.Id));
+        var categorized = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions?status=categorized");
+        var remainingPending = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions?status=pending");
+
+        Assert.Equal(HttpStatusCode.OK, categorizeResponse.StatusCode);
+        Assert.Equal(2, categorized!.Count);
+        Assert.All(categorized, transaction =>
+        {
+            Assert.Equal(category.Id, transaction.CategoryAccountId);
+            Assert.Null(transaction.MatchedRuleId);
+        });
+        Assert.Empty(remainingPending!);
+    }
+
+    [Fact]
+    public async Task ImportInbox_PostsSelectedTransactionsAndRemovesThemFromCategorizedInbox()
+    {
+        var repositories = new InMemoryRepositories();
+        await using var factory = CreateFactory(repositories);
+        using var client = factory.CreateClient();
+        var organizationId = await CreateOrganizationAsync(client);
+        var checking = await CreateAccountAsync(client, organizationId, "Checking", "Asset");
+        var expense = await CreateAccountAsync(client, organizationId, "Office Supplies", "Expense");
+        await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/csv",
+            new CsvImportApiRequest(
+                "Generic CSV",
+                "fake.csv",
+                "Date,Description,Amount\n2026-06-01,Office store,-42.00",
+                new CsvColumnMappingRequest(
+                    "Date",
+                    "Description",
+                    AmountColumn: "Amount")));
+        var pending = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions?status=pending");
+        await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/transactions/categorize",
+            new CategorizeImportedTransactionsRequest([pending![0].Id], expense.Id));
+
+        var response = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/transactions/post",
+            new PostImportedTransactionsRequest([pending[0].Id], checking.Id));
+        var result = await response.Content.ReadFromJsonAsync<PostImportedTransactionsResponse>();
+        var posted = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions?status=posted");
+        var categorized = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
+            $"/organizations/{organizationId}/imports/transactions?status=categorized");
+        var register = await client.GetFromJsonAsync<List<AccountRegisterEntryResponse>>(
+            $"/organizations/{organizationId}/accounts/{checking.Id}/register");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(result);
+        Assert.Equal(1, result.PostedCount);
+        Assert.Single(posted!);
+        Assert.Empty(categorized!);
+        Assert.Equal(42m, Assert.Single(register!).Credit);
+    }
+}

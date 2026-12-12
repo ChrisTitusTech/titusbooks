@@ -1,0 +1,92 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FinancialApp.Core.Api;
+using FinancialApp.Core.Application;
+using FinancialApp.Desktop.Services;
+using FinancialApp.Importers;
+
+namespace FinancialApp.Desktop.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    [ObservableProperty]
+    private bool dashboardReady;
+
+    public IEnumerable<AccountRegisterEntrySummary> RecentEntries => RegisterEntries.Take(5);
+
+    [ObservableProperty]
+    private decimal dashboardIncome;
+
+    [ObservableProperty]
+    private decimal dashboardExpenses;
+
+    [ObservableProperty]
+    private decimal dashboardNetIncome;
+
+    private int dashboardLoadVersion;
+
+    public ObservableCollection<AccountReportTotalSummary> DashboardIncomeSources { get; } = [];
+
+    public ObservableCollection<AccountReportTotalSummary> DashboardExpenseCategories { get; } = [];
+
+    public string DashboardPeriod => $"{DateTime.Today:yyyy} year to date";
+
+    private async Task LoadDashboardAsync()
+    {
+        var organization = SelectedOrganization;
+        var loadVersion = Interlocked.Increment(ref dashboardLoadVersion);
+        ClearDashboard();
+        if (apiClient is null || organization is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var endDate = DateOnly.FromDateTime(DateTime.Today);
+            var startDate = new DateOnly(endDate.Year, 1, 1);
+            var report = await apiClient.GetProfitAndLossAsync(
+                organization.Id,
+                startDate,
+                endDate);
+            if (loadVersion != dashboardLoadVersion)
+            {
+                return;
+            }
+
+            DashboardReady = true;
+            DashboardIncome = report.TotalIncome;
+            DashboardExpenses = report.TotalExpenses;
+            DashboardNetIncome = report.NetIncome;
+
+            foreach (var account in report.Income.OrderByDescending(account => account.Amount).Take(5))
+            {
+                DashboardIncomeSources.Add(account);
+            }
+
+            foreach (var account in report.Expenses.OrderByDescending(account => account.Amount).Take(5))
+            {
+                DashboardExpenseCategories.Add(account);
+            }
+        }
+        catch (Exception exception) when (IsApiError(exception))
+        {
+            if (loadVersion == dashboardLoadVersion)
+            {
+                ShowError(exception);
+            }
+        }
+    }
+
+    private void ClearDashboard()
+    {
+        DashboardReady = false;
+        DashboardIncomeSources.Clear();
+        DashboardExpenseCategories.Clear();
+        DashboardIncome = 0;
+        DashboardExpenses = 0;
+        DashboardNetIncome = 0;
+    }
+}
