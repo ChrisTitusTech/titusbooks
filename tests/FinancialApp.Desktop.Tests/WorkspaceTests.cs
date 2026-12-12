@@ -11,6 +11,46 @@ public sealed class WorkspaceTests
 {
     private static readonly DateOnly Date = new(2026, 6, 1);
 
+    [Fact]
+    public async Task RuleManagerShowsLinkedCountsAndInvalidatesPreviewWhenEdited()
+    {
+        var company = Company();
+        var bank = Guid.NewGuid();
+        var category = new AccountSummary(Guid.NewGuid(), company.Id, "Supplies", "Expense", null, "USD", true);
+        var rule = new CategorizationRuleSummary(Guid.NewGuid(), company.Id, "Merchant", "similar_transaction",
+            "equals", $"{bank}|USD|-1|other|4:B|nk|SHOP|WEST", category.Id, 10, true);
+        var row = new ImportedTransactionSummary(Guid.NewGuid(), null, "B|nk", null, null, "other",
+            Date, "Shop|West", -20, null, null, null, null, "USD", "pending", null, null, bank);
+        using var client = Client(path =>
+        {
+            if (path.EndsWith("/accounts")) return Json(new[] { category });
+            if (path.EndsWith("/categorization-rules")) return Json(new[] { rule });
+            if (path.EndsWith("/preview")) return Json(new[] { row });
+            return Json(new[] { row with { MatchedRuleId = rule.Id, Status = "posted" } });
+        });
+        var model = new RulesViewModel(company.Id, new TitusBooksApiClient(client), () => Task.CompletedTask);
+        await model.RefreshAsync();
+        Assert.Equal(1, Assert.Single(model.VisibleRules).Matches);
+        Assert.False(model.CanDelete);
+        Assert.Equal("SHOP|WEST", model.Editor.Value);
+        Assert.Contains("B|nk", model.Editor.Scope);
+        await model.PreviewMatchesAsync();
+        Assert.True(model.CanApply);
+        model.Editor.Value = "Different merchant";
+        Assert.Empty(model.Preview);
+        Assert.False(model.CanApply);
+        await model.PreviewMatchesAsync();
+        Assert.False(model.CanApply);
+        model.Filter = "Disabled";
+        Assert.Empty(model.VisibleRules);
+        model.Filter = "All";
+        model.Search = "Supplies";
+        Assert.Single(model.VisibleRules);
+        model.NewRuleCommand.Execute(null);
+        model.Editor.Field = model.Editor.Fields.Single(f => f.Key == "amount");
+        Assert.Equal("amount_equals", model.Editor.SelectedOperator?.Key);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

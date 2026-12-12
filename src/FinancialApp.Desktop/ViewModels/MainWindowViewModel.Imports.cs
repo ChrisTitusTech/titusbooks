@@ -15,6 +15,19 @@ public sealed partial class MainWindowViewModel
     private int importTab;
 
     [ObservableProperty]
+    private RulesViewModel? rules;
+
+    partial void OnImportTabChanged(int value)
+    {
+        if (value == 2 && apiClient != null && SelectedOrganization is { } organization)
+        {
+            Rules = new RulesViewModel(organization.Id, apiClient, () =>
+                SelectedOrganization?.Id == organization.Id ? LoadImportedTransactionsAsync() : Task.CompletedTask);
+            _ = Rules.RefreshAsync();
+        }
+    }
+
+    [ObservableProperty]
     private string importSource = "Generic CSV";
 
     [ObservableProperty]

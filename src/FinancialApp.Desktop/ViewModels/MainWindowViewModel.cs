@@ -313,6 +313,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         AccountSubtype = string.Empty;
         importCsvContent = null;
         ImportTab = 0;
+        Rules = null;
         ImportFileName = null;
         CsvHeaders.Clear();
         ResetImportPreview();

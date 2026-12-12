@@ -35,6 +35,12 @@ Select one row and a category, then choose **Create + apply rule** to categorize
 
 Future imports reuse consistent category history. Explicit rules take priority. Conflicting history leaves new rows pending. Categorizing never posts journal entries.
 
+### Managing rules
+
+Open **Imports > Rules** to search by name, condition or category and filter active or disabled rules. Select a rule to edit it. Merchant rules keep the original account, source, currency, direction and transaction kind. **New rule** creates a custom condition across eligible accounts, including text, regular expressions and signed amount ranges (for example, `-100..-10`). Lower priority numbers run first on future imports.
+
+**Preview** shows pending matches for the current editor settings. **Save rule** affects future imports. To categorize existing pending matches with this specific rule, save it, preview again, then select **Apply to previewed rows**. Existing classifications and posted transactions stay unchanged. The linked count shows transactions that still reference that rule. Disable a linked rule by clearing **Enabled** and saving. Only unused rules can be deleted.
+
 ### Checking and PayPal transfers
 
 Import the Bank of America and PayPal CSVs in either order using the Checking and PayPal Balance accounts. TitusBooks checks pending rows for opposite amounts in the same currency within five calendar days. A unique pair with a PayPal bank descriptor or transaction reference is matched automatically. The PayPal transfer is categorized against Checking, the bank copy becomes a duplicate, and the merchant purchase stays separate. Matching never posts a journal entry.

@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FinancialApp.Desktop.ViewModels"
+             xmlns:api="using:FinancialApp.Core.Api"
+             x:Class="FinancialApp.Desktop.Views.RulesView"
+             x:DataType="vm:RulesViewModel">
+    <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12" IsEnabled="{Binding !Busy}">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBlock Classes="section" Text="Rules"/>
+                <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}"/>
+                <Button Grid.Column="2" Classes="primary" Content="+ New rule" Command="{Binding NewRuleCommand}"/>
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="*,105" ColumnSpacing="6">
+                <TextBox Text="{Binding Search}" PlaceholderText="Search rules or categories"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}"/>
+            </Grid>
+            <ListBox Grid.Row="2" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"
+                     ItemsSource="{Binding VisibleRules}" SelectedItem="{Binding Selected, Mode=TwoWay}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RuleListItem">
+                        <Border Padding="10,9" BorderBrush="#DEE7ED" BorderThickness="0,0,0,1">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="3" ColumnSpacing="6">
+                                <TextBlock Text="{Binding Rule.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Rule.Name}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding State}" FontSize="12" Foreground="#46576A"/>
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Condition}" TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding Condition}" Foreground="#475569" FontSize="12"/>
+                                <TextBlock Grid.Row="2" Text="{Binding Category}" TextTrimming="CharacterEllipsis"
+                                           FontWeight="SemiBold" Foreground="#07675A" FontSize="12"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Details}" Foreground="#475569" FontSize="11"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="2" IsVisible="{Binding Empty}" HorizontalAlignment="Center" Margin="8,28"
+                       Text="No rules to show" Foreground="#64748B"/>
+            <StackPanel Grid.Row="3" Spacing="3">
+                <TextBlock Text="{Binding CountLabel}" FontWeight="SemiBold"/>
+                <TextBlock Text="Lower priority numbers run first on import." Foreground="#475569" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Column="1" Classes="panel" Padding="14,10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="9" Margin="0,0,5,0">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <TextBlock Text="{Binding Editor.Heading}" Classes="section"/>
+                        <CheckBox Grid.Column="1" Content="Enabled" IsChecked="{Binding Editor.Active}"/>
+                        <Button Grid.Column="2" Content="Reset" Command="{Binding ResetCommand}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,88" ColumnSpacing="8">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Name"/>
+                            <TextBox Text="{Binding Editor.Name}" PlaceholderText="e.g. Office supplies"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="Priority"/>
+                            <TextBox Text="{Binding Editor.Priority}"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border IsVisible="{Binding Editor.IsMerchant}" Background="#EEF6F5" Padding="9,7" CornerRadius="5">
+                        <TextBlock Text="{Binding Editor.Scope}" TextWrapping="Wrap" Foreground="#075D53"/>
+                    </Border>
+                    <Grid IsVisible="{Binding !Editor.IsMerchant}" ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Field"/>
+                            <ComboBox ItemsSource="{Binding Editor.Fields}" SelectedItem="{Binding Editor.Field}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="Condition"/>
+                            <ComboBox ItemsSource="{Binding Editor.Operators}" SelectedItem="{Binding Editor.SelectedOperator}"/>
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Editor.ValueLabel}"/>
+                        <TextBox Text="{Binding Editor.Value}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Assign category"/>
+                        <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding Editor.Category}" PlaceholderText="Choose category">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="api:AccountSummary">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding Name}"/>
+                                        <TextBlock Text="{Binding AccountType}" Foreground="#64748B" FontSize="12"/>
+                                        <TextBlock Text="Inactive" IsVisible="{Binding !IsActive}" Foreground="#98422D"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                        <Button Content="Delete" Foreground="#A13030" Command="{Binding RequestDeleteCommand}" IsVisible="{Binding CanDelete}"/>
+                        <Button Grid.Column="2" Content="Preview" Command="{Binding PreviewMatchesCommand}"/>
+                        <Button Grid.Column="3" Content="Save rule" Classes="primary" Command="{Binding SaveCommand}"/>
+                    </Grid>
+                    <StackPanel IsVisible="{Binding ConfirmDelete}" Spacing="5">
+                        <TextBlock Text="Permanently delete this unused rule?" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="Cancel" Command="{Binding CancelDeleteCommand}"/>
+                            <Button Content="Confirm delete" Foreground="#A13030" Command="{Binding DeleteCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Border Background="#F0F5F8" CornerRadius="5" Padding="9,7">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Preview checks uncategorized pending rows. Saving never posts transactions."
+                                       TextWrapping="Wrap" Foreground="#475569" FontSize="12"/>
+                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#143E52"/>
+                        </StackPanel>
+                    </Border>
+                    <Button IsVisible="{Binding CanApply}" Content="Apply to previewed rows" Command="{Binding ApplyCommand}" Classes="primary"/>
+                    <ItemsControl ItemsSource="{Binding Preview}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="api:ImportedTransactionSummary">
+                                <Grid ColumnDefinitions="90,*,Auto,Auto" ColumnSpacing="6" Margin="2,4">
+                                    <TextBlock Text="{Binding PostedDate}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Description}" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding Description}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Amount, StringFormat='{}{0:N2}'}"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Currency}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>
