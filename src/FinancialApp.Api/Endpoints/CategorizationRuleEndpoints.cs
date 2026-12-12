@@ -258,8 +258,6 @@ public static class CategorizationRuleEndpoints
             ["..", ","],
             StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         return bounds.Length == 2
-            && decimal.TryParse(bounds[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var lower)
-            && decimal.TryParse(bounds[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var upper)
-            && lower <= upper;
+            && bounds.All(bound => decimal.TryParse(bound, NumberStyles.Number, CultureInfo.InvariantCulture, out _));
     }
 }

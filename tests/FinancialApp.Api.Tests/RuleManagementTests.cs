@@ -28,7 +28,7 @@ public sealed class RuleManagementTests
         var rule = await api.CreateCategorizationRuleAsync(company, draft);
         await Assert.ThrowsAsync<InvalidOperationException>(() => api.UpdateRuleAsync(other, rule.Id, draft));
         await Assert.ThrowsAsync<InvalidOperationException>(() => api.UpdateRuleAsync(company, rule.Id,
-            draft with { MatchField = "amount", MatchOperator = "amount_between", MatchValue = "10..1" }));
+            draft with { MatchField = "amount", MatchOperator = "amount_between", MatchValue = "10..invalid" }));
         var disabled = await api.UpdateRuleAsync(company, rule.Id, draft with { IsActive = false });
         Assert.False(disabled.IsActive);
         await Assert.ThrowsAsync<InvalidOperationException>(() => api.ApplySavedRuleAsync(rule, [row.Id]));

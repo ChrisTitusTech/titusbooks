@@ -75,6 +75,22 @@ public sealed class CategorizationRuleEngineTests
         Assert.Equal(expected, result);
     }
 
+    [Fact]
+    public void BroadRulesLeaveTransfersAndReversalsForReviewEvenBeforeTheOtherFileArrives()
+    {
+        var company = Guid.NewGuid();
+        var row = CreateTransaction(company, "Example shop", -42) with
+            { Source = "Bank of America", SourceAccountId = Guid.NewGuid() };
+        var rule = CreateRule(company, "Amount", CategorizationRuleOperator.AmountEquals, "-42", matchField: "amount");
+        var engine = new CategorizationRuleEngine();
+        Assert.True(engine.MatchesPending(row, rule, "USD"));
+        Assert.False(engine.MatchesPending(row with { Description = "PAYPAL DES:INST XFER ID:123" }, rule, "USD"));
+        Assert.False(engine.MatchesPending(row with { Description = "ACH REVERSAL" }, rule, "USD"));
+        Assert.False(engine.MatchesPending(row with { Transfer = new("possible", "Check") }, rule, "USD"));
+        Assert.False(engine.MatchesPending(row with { Kind = ImportedTransactionKind.Transfer }, rule, "USD"));
+        Assert.False(engine.MatchesPending(row with { Status = ImportedTransactionStatus.Posted }, rule, "USD"));
+    }
+
     private static ImportedTransaction CreateTransaction(
         Guid organizationId,
         string description,

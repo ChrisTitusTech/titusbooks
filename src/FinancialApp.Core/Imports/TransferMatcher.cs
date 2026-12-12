@@ -17,6 +17,10 @@ public static partial class TransferMatcher
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ExceptionDescriptor();
 
+    public static bool NeedsBankReview(ImportedTransaction row) =>
+        row.Source.Equals("Bank of America", StringComparison.OrdinalIgnoreCase)
+        && (PayPalDescriptor().IsMatch(row.Description) || ExceptionDescriptor().IsMatch(row.Description));
+
     public static bool IsFunding(ImportedTransaction row) =>
         row.Source.Equals("PayPal", StringComparison.OrdinalIgnoreCase)
         && row.Kind == ImportedTransactionKind.Transfer && row.FeeAmount is null or 0

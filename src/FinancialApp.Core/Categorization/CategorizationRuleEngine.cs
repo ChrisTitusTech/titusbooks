@@ -23,7 +23,7 @@ public sealed class CategorizationRuleEngine
         row.OrganizationId == rule.OrganizationId && row.Status == ImportedTransactionStatus.Pending
         && row.CategoryAccountId == null && row.MatchedRuleId == null && row.SourceAccountId is Guid source
         && source != rule.TargetAccountId && row.Currency == currency && !row.AutoMatchDisabled
-        && row.Transfer == null && row.TransferPeerId == null
+        && row.Transfer == null && row.TransferPeerId == null && !TransferMatcher.NeedsBankReview(row)
         && row.Kind is not (ImportedTransactionKind.Transfer or ImportedTransactionKind.Refund or ImportedTransactionKind.CurrencyConversion)
         && IsMatch(row, rule);
 
