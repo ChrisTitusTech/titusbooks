@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using FinancialApp.Api.Categorization;
 using FinancialApp.Core.Accounting;
+using FinancialApp.Core.Api;
+using FinancialApp.Core.Imports;
+using FinancialApp.Api.Imports;
 using FinancialApp.Core.Categorization;
 using FinancialApp.Core.Organizations;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +13,8 @@ namespace FinancialApp.Api.Endpoints;
 
 public static class CategorizationRuleEndpoints
 {
+    private sealed record PreviewOnly;
+
     private static readonly HashSet<string> TextMatchFields =
     [
         "description",
@@ -42,57 +47,109 @@ public static class CategorizationRuleEndpoints
             return Results.Ok(rules.Select(CategorizationRuleResponse.FromRule));
         });
 
-        endpoints.MapPost("/organizations/{organizationId:guid}/categorization-rules", async (
-            Guid organizationId,
-            CreateCategorizationRuleRequest request,
-            [FromServices] IOrganizationRepository organizationRepository,
-            [FromServices] IAccountRepository accountRepository,
-            [FromServices] ICategorizationRuleRepository ruleRepository,
-            CancellationToken cancellationToken) =>
+        const string root = "/organizations/{organizationId:guid}/categorization-rules";
+        endpoints.MapPost(root, SaveOrPreviewAsync);
+        endpoints.MapPut(root + "/{ruleId:guid}", SaveOrPreviewAsync);
+        endpoints.MapPost(root + "/preview", SaveOrPreviewAsync).WithMetadata(new PreviewOnly());
+        endpoints.MapPost(root + "/{ruleId:guid}/preview", SaveOrPreviewAsync).WithMetadata(new PreviewOnly());
+
+        endpoints.MapDelete(root + "/{ruleId:guid}", async (Guid organizationId, Guid ruleId,
+            [FromServices] ICategorizationRuleRepository repository, CancellationToken token) =>
+            await repository.DeleteAsync(organizationId, ruleId, token)
+                ? Results.NoContent()
+                : Results.BadRequest(EndpointGuards.Error("Rule missing or linked to transactions. Disable linked rules instead.")));
+
+        endpoints.MapPost(root + "/{ruleId:guid}/apply", async (Guid organizationId, Guid ruleId,
+            ApplySavedRuleCommand request, [FromServices] ICategorizationRuleRepository rules,
+            [FromServices] IImportRepository imports, CancellationToken token) =>
         {
-            if (!await EndpointGuards.OrganizationExistsAsync(
-                    organizationRepository,
-                    organizationId,
-                    cancellationToken))
+            var rule = (await rules.ListActiveAsync(organizationId, token)).SingleOrDefault(r => r.Id == ruleId);
+            if (rule != null && request.TransactionIds is { Length: > 0 } && request.Rule == Summary(rule))
             {
-                return Results.NotFound();
+                var count = await imports.ApplyRuleAsync(rule, request.TransactionIds, token);
+                if (count > 0)
+                {
+                    return Results.Ok(new CategorizeImportedTransactionsResult(count));
+                }
             }
-
-            if (!TryValidate(request, out var matchOperator, out var validationError))
-            {
-                return Results.BadRequest(EndpointGuards.Error(validationError));
-            }
-
-            var account = await accountRepository.GetByIdAsync(
-                organizationId,
-                request.TargetAccountId,
-                cancellationToken);
-            if (account is null || !account.IsActive)
-            {
-                return Results.BadRequest(EndpointGuards.Error(
-                    "Target account must be an active account in this organization."));
-            }
-
-            var rule = new CategorizationRule
-            {
-                Id = Guid.NewGuid(),
-                OrganizationId = organizationId,
-                Name = request.Name.Trim(),
-                MatchField = request.MatchField.Trim().ToLowerInvariant(),
-                MatchOperator = matchOperator,
-                MatchValue = request.MatchValue.Trim(),
-                TargetAccountId = request.TargetAccountId,
-                Priority = request.Priority
-            };
-
-            await ruleRepository.AddAsync(rule, cancellationToken);
-
-            return Results.Created(
-                $"/organizations/{organizationId}/categorization-rules/{rule.Id}",
-                CategorizationRuleResponse.FromRule(rule));
+            return Results.BadRequest(EndpointGuards.Error("Rule or pending matches changed. Refresh and preview again."));
         });
-
         return endpoints;
+    }
+
+    private static CategorizationRuleSummary Summary(CategorizationRule rule) =>
+        new(rule.Id, rule.OrganizationId, rule.Name, rule.MatchField,
+            CategorizationRuleOperatorNames.ToStorageValue(rule.MatchOperator), rule.MatchValue,
+            rule.TargetAccountId, rule.Priority, rule.IsActive);
+
+    private static async Task<IResult> SaveOrPreviewAsync(Guid organizationId,
+        CreateCategorizationRuleRequest request, HttpContext context,
+        [FromServices] IOrganizationRepository organizations, [FromServices] IAccountRepository accounts,
+        [FromServices] ICategorizationRuleRepository rules, [FromServices] IImportRepository imports,
+        CancellationToken token)
+    {
+        if (!await EndpointGuards.OrganizationExistsAsync(organizations, organizationId, token))
+        {
+            return Results.NotFound();
+        }
+        Guid? ruleId = Guid.TryParse(context.Request.RouteValues["ruleId"]?.ToString(), out var id) ? id : null;
+        var original = ruleId == null ? null :
+            (await rules.ListAsync(organizationId, token)).SingleOrDefault(r => r.Id == ruleId);
+        if (ruleId != null && original == null)
+        {
+            return Results.NotFound();
+        }
+
+        var scoped = original?.MatchField == SimilarTransactions.RuleField;
+        if (scoped && (request.MatchField != SimilarTransactions.RuleField || request.MatchOperator != "equals"))
+        {
+            return Results.BadRequest(EndpointGuards.Error("Merchant rules must keep their source and direction."));
+        }
+        var fields = scoped ? request with { MatchField = "description" } : request;
+        if (!TryValidate(fields, out var op, out var error))
+        {
+            return Results.BadRequest(EndpointGuards.Error(error));
+        }
+        var account = await accounts.GetByIdAsync(organizationId, request.TargetAccountId, token);
+        if (account == null || (!account.IsActive && (request.IsActive || original?.TargetAccountId != account.Id)))
+        {
+            return Results.BadRequest(EndpointGuards.Error("Target account must be an active account in this organization."));
+        }
+        var value = request.MatchValue.Trim();
+        if (scoped)
+        {
+            var scope = MerchantScope.Parse(original!.MatchValue);
+            if (scope.Account == account.Id || scope.Currency != account.Currency)
+            {
+                return Results.BadRequest(EndpointGuards.Error("Choose a different account in the merchant's currency."));
+            }
+            value = scope.Prefix + SimilarTransactions.NormalizeDescription(value);
+        }
+
+        var rule = new CategorizationRule
+        {
+            Id = original?.Id ?? Guid.NewGuid(), OrganizationId = organizationId, Name = request.Name.Trim(),
+            MatchField = request.MatchField.Trim().ToLowerInvariant(), MatchOperator = op,
+            MatchValue = value, TargetAccountId = account.Id, Priority = request.Priority, IsActive = request.IsActive
+        };
+        if (context.GetEndpoint()?.Metadata.GetMetadata<PreviewOnly>() != null)
+        {
+            var rows = await imports.ListTransactionsAsync(organizationId, ImportedTransactionStatus.Pending, token);
+            var engine = new CategorizationRuleEngine();
+            return Results.Ok(rows.Where(row => engine.MatchesPending(row, rule, account.Currency))
+                .Select(ImportedTransactionResponse.FromTransaction).ToList());
+        }
+        if (original == null)
+        {
+            await rules.AddAsync(rule, token);
+            return Results.Created($"/organizations/{organizationId}/categorization-rules/{rule.Id}",
+                CategorizationRuleResponse.FromRule(rule));
+        }
+        if (!await rules.UpdateAsync(original, rule, token))
+        {
+            return Results.BadRequest(EndpointGuards.Error("Rule changed or this merchant already has an active rule. Refresh and retry."));
+        }
+        return Results.Ok(CategorizationRuleResponse.FromRule(rule));
     }
 
     private static bool TryValidate(
@@ -154,7 +211,7 @@ public static class CategorizationRuleEndpoints
             {
                 validationError = matchOperator == CategorizationRuleOperator.AmountEquals
                     ? "Amount equals rules require one decimal value."
-                    : "Amount between rules require two decimal values separated by '..' or ','.";
+                    : "Amount between rules require a lower and upper amount, such as -100..-10.";
                 return false;
             }
         }
@@ -201,10 +258,8 @@ public static class CategorizationRuleEndpoints
             ["..", ","],
             StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         return bounds.Length == 2
-            && bounds.All(bound => decimal.TryParse(
-                bound,
-                NumberStyles.Number | NumberStyles.AllowLeadingSign,
-                CultureInfo.InvariantCulture,
-                out _));
+            && decimal.TryParse(bounds[0], NumberStyles.Number, CultureInfo.InvariantCulture, out var lower)
+            && decimal.TryParse(bounds[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var upper)
+            && lower <= upper;
     }
 }

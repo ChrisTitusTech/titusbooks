@@ -1,4 +1,5 @@
 using Dapper;
+using Npgsql;
 using FinancialApp.Core.Categorization;
 using FinancialApp.Data.Database;
 
@@ -79,6 +80,13 @@ public sealed class PostgresCategorizationRuleRepository : ICategorizationRuleRe
         bool activeOnly,
         CancellationToken cancellationToken)
     {
+        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
+        return await ReadAsync(connection, null, organizationId, activeOnly, cancellationToken);
+    }
+
+    internal static async Task<IReadOnlyList<CategorizationRule>> ReadAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? transaction, Guid organizationId, bool activeOnly, CancellationToken cancellationToken)
+    {
         const string sql = """
             SELECT
                 id,
@@ -96,13 +104,55 @@ public sealed class PostgresCategorizationRuleRepository : ICategorizationRuleRe
             ORDER BY priority, name, id
             """;
 
-        await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
         var rows = await connection.QueryAsync<CategorizationRuleRow>(new CommandDefinition(
             sql,
-            new { OrganizationId = organizationId, ActiveOnly = activeOnly },
+            new { OrganizationId = organizationId, ActiveOnly = activeOnly }, transaction,
             cancellationToken: cancellationToken));
 
         return rows.Select(row => row.ToRule()).ToList();
+    }
+
+    public async Task<bool> UpdateAsync(CategorizationRule original, CategorizationRule updated, CancellationToken token)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await PostgresImportRepository.LockCompanyAsync(connection, transaction, original.OrganizationId, token);
+        var current = await ReadAsync(connection, transaction, original.OrganizationId, false, token);
+        if (!current.Contains(original) || (updated.IsActive && updated.MatchField == SimilarTransactions.RuleField
+            && current.Any(r => r.Id != original.Id && r.IsActive && r.MatchField == updated.MatchField
+                && r.MatchValue == updated.MatchValue)))
+        {
+            return false;
+        }
+
+        const string sql = """
+            UPDATE categorization_rules SET name = @Name, match_field = @MatchField,
+                match_operator = @op, match_value = @MatchValue, target_account_id = @TargetAccountId,
+                priority = @Priority, is_active = @IsActive, updated_at = now()
+            WHERE organization_id = @OrganizationId AND id = @Id
+            """;
+        var count = await connection.ExecuteAsync(new CommandDefinition(sql, new
+        {
+            updated.Name, updated.MatchField, op = CategorizationRuleOperatorNames.ToStorageValue(updated.MatchOperator),
+            updated.MatchValue, updated.TargetAccountId, updated.Priority, updated.IsActive, original.OrganizationId, original.Id
+        }, transaction, cancellationToken: token));
+        await transaction.CommitAsync(token);
+        return count == 1;
+    }
+
+    public async Task<bool> DeleteAsync(Guid organizationId, Guid ruleId, CancellationToken token)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await PostgresImportRepository.LockCompanyAsync(connection, transaction, organizationId, token);
+        const string sql = """
+            DELETE FROM categorization_rules WHERE organization_id = @organizationId AND id = @ruleId
+                AND NOT EXISTS (SELECT 1 FROM imported_transactions WHERE matched_rule_id = @ruleId)
+            """;
+        var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { organizationId, ruleId },
+            transaction, cancellationToken: token));
+        await transaction.CommitAsync(token);
+        return count == 1;
     }
 
     private sealed record CategorizationRuleRow(

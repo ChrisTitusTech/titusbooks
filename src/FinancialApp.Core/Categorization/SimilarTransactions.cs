@@ -14,6 +14,8 @@ public static partial class SimilarTransactions
     [GeneratedRegex(@"\b(?:TRANSFER|XFER|REVERSAL|REVERSED|REFUND|RETURN|CHARGEBACK|WITHDRWL|ATM)\b")]
     private static partial Regex SpecialMovement();
 
+    public static string NormalizeDescription(string value) => Whitespace().Replace(value.Trim(), " ").ToUpperInvariant();
+
     private static Key? GetKey(ImportedTransaction row)
     {
         if (row.SourceAccountId is not Guid account || row.Amount == 0 || row.TransferPeerId != null
@@ -23,7 +25,7 @@ public static partial class SimilarTransactions
             return null;
         }
 
-        var description = Whitespace().Replace(row.Description.Trim(), " ").ToUpperInvariant();
+        var description = NormalizeDescription(row.Description);
         if (description is "PAYMENT" or "PURCHASE" or "DEPOSIT" or "DEBIT" or "CREDIT" or "CHECK" or "WITHDRAWAL"
             || !description.Any(char.IsLetter) || SpecialMovement().IsMatch(description)
             || string.Equals(row.SourceType, description, StringComparison.OrdinalIgnoreCase))

@@ -49,6 +49,9 @@ internal sealed class InMemoryImportRepository : IImportRepository
                 .ToList());
     }
 
+    public Task<int> ApplyRuleAsync(FinancialApp.Core.Categorization.CategorizationRule rule, Guid[] ids, CancellationToken token)
+        => throw new NotSupportedException();
+
     public Task<int> CreateAndApplyRuleAsync(Guid organizationId, Guid transactionId, Guid categoryAccountId,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

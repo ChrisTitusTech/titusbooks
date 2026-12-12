@@ -6,4 +6,5 @@ public sealed record CreateCategorizationRuleRequest(
     string MatchOperator,
     string MatchValue,
     Guid TargetAccountId,
-    int Priority = 100);
+    int Priority = 100,
+    bool IsActive = true);

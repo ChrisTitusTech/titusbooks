@@ -19,6 +19,14 @@ public sealed class CategorizationRuleEngine
             .FirstOrDefault(rule => IsMatch(transaction, rule));
     }
 
+    public bool MatchesPending(ImportedTransaction row, CategorizationRule rule, string currency) =>
+        row.OrganizationId == rule.OrganizationId && row.Status == ImportedTransactionStatus.Pending
+        && row.CategoryAccountId == null && row.MatchedRuleId == null && row.SourceAccountId is Guid source
+        && source != rule.TargetAccountId && row.Currency == currency && !row.AutoMatchDisabled
+        && row.Transfer == null && row.TransferPeerId == null
+        && row.Kind is not (ImportedTransactionKind.Transfer or ImportedTransactionKind.Refund or ImportedTransactionKind.CurrencyConversion)
+        && IsMatch(row, rule);
+
     public bool IsMatch(ImportedTransaction transaction, CategorizationRule rule)
     {
         return rule.MatchOperator switch
@@ -34,6 +42,7 @@ public sealed class CategorizationRuleEngine
     {
         return matchField.Trim().ToLowerInvariant() switch
         {
+            SimilarTransactions.RuleField => SimilarTransactions.PendingRuleValue(transaction),
             "description" => transaction.Description,
             "raw_description" => transaction.RawDescription ?? string.Empty,
             "source" => transaction.Source,

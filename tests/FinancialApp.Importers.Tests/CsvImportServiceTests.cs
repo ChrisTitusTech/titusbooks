@@ -121,6 +121,12 @@ public sealed class CsvImportServiceTests
     {
         public IReadOnlyList<CategorizationRule> Rules { get; } = rules;
 
+        public Task<bool> UpdateAsync(CategorizationRule original, CategorizationRule updated, CancellationToken token)
+            => throw new NotSupportedException();
+
+        public Task<bool> DeleteAsync(Guid organizationId, Guid ruleId, CancellationToken token)
+            => throw new NotSupportedException();
+
         public Task AddAsync(
             CategorizationRule rule,
             CancellationToken cancellationToken = default)

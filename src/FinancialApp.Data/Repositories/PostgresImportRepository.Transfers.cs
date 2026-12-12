@@ -8,7 +8,7 @@ namespace FinancialApp.Data.Repositories;
 public sealed partial class PostgresImportRepository
 {
     // Serialize both import orders and manual changes for this company, including an empty inbox.
-    private static Task LockCompanyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+    internal static Task LockCompanyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         Guid organizationId, CancellationToken token) =>
         connection.ExecuteAsync(new CommandDefinition(
             "SELECT id FROM organizations WHERE id = @organizationId FOR NO KEY UPDATE",
@@ -51,12 +51,20 @@ public sealed partial class PostgresImportRepository
         var reviewed = inbox.Review().ToList();
         var assignments = SimilarTransactions.FromHistory(reviewed, batch.Id)
             .ToDictionary(x => x.Key, x => (Category: x.Value, RuleId: (Guid?)null));
-        var rules = await ReadInboxRulesAsync(connection, transaction, batch.OrganizationId, token);
-        foreach (var row in reviewed.Where(t => t.ImportBatchId == batch.Id))
+        var rules = await PostgresCategorizationRuleRepository.ReadAsync(connection, transaction, batch.OrganizationId, true, token);
+        if (rules.Count > 0)
         {
-            if (SimilarTransactions.PendingRuleValue(row) is { } value && rules.TryGetValue(value, out var rule))
+            var currencies = await ReadCurrenciesAsync(connection, transaction, batch.OrganizationId, token);
+            var engine = new CategorizationRuleEngine();
+            var ordered = rules.OrderBy(r => r.Priority).ThenBy(r => r.Id).ToList();
+            foreach (var row in reviewed.Where(t => t.ImportBatchId == batch.Id))
             {
-                assignments[row.Id] = (rule.Category, rule.Id);
+                var match = ordered.FirstOrDefault(r => currencies.TryGetValue(r.TargetAccountId, out var currency)
+                    && engine.MatchesPending(row, r, currency));
+                if (match != null)
+                {
+                    assignments[row.Id] = (match.TargetAccountId, match.Id);
+                }
             }
         }
         foreach (var group in assignments.GroupBy(item => item.Value))

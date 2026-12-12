@@ -39,7 +39,10 @@ if (!string.IsNullOrWhiteSpace(postgresConnectionString))
     builder.Services.AddScoped<ReconciliationService>();
     builder.Services.AddScoped<GenericCsvParser>();
     builder.Services.AddScoped<PayPalCsvParser>();
-    builder.Services.AddScoped<CsvImportService>();
+    // PostgreSQL evaluates all rules inside the import transaction, after detecting transfers.
+    builder.Services.AddScoped(services => new CsvImportService(
+        services.GetRequiredService<GenericCsvParser>(), services.GetRequiredService<IImportRepository>(),
+        services.GetRequiredService<PayPalCsvParser>()));
     builder.Services.AddScoped<ImportPostingService>();
     builder.Services.AddSingleton<CategorizationRuleEngine>();
 }

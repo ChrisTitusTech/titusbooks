@@ -277,6 +277,33 @@ internal sealed class InMemoryRepositories :
                 .ToList());
     }
 
+    public Task<bool> UpdateAsync(CategorizationRule original, CategorizationRule updated, CancellationToken token)
+    {
+        var index = categorizationRules.IndexOf(original);
+        if (index >= 0) categorizationRules[index] = updated;
+        return Task.FromResult(index >= 0);
+    }
+
+    public Task<bool> DeleteAsync(Guid organizationId, Guid ruleId, CancellationToken token) =>
+        Task.FromResult(!importedTransactions.Any(t => t.MatchedRuleId == ruleId) &&
+            categorizationRules.RemoveAll(r => r.OrganizationId == organizationId && r.Id == ruleId) == 1);
+
+    public Task<int> ApplyRuleAsync(CategorizationRule rule, Guid[] ids, CancellationToken token)
+    {
+        var engine = new CategorizationRuleEngine();
+        var currency = accounts.Single(a => a.Id == rule.TargetAccountId).Currency;
+        var matches = importedTransactions.Where(t => engine.MatchesPending(t, rule, currency)).ToList();
+        if (!matches.Select(t => t.Id).ToHashSet().SetEquals(ids)) return Task.FromResult(0);
+        foreach (var row in matches)
+        {
+            importedTransactions[importedTransactions.IndexOf(row)] = row with
+            {
+                Status = ImportedTransactionStatus.Categorized, MatchedRuleId = rule.Id, CategoryAccountId = rule.TargetAccountId
+            };
+        }
+        return Task.FromResult(matches.Count);
+    }
+
     public Task<int> CreateAndApplyRuleAsync(Guid organizationId, Guid transactionId, Guid categoryAccountId,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

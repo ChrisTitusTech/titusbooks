@@ -21,6 +21,8 @@ public interface IImportRepository
         ImportedTransactionStatus? status = null,
         CancellationToken cancellationToken = default);
 
+    Task<int> ApplyRuleAsync(Categorization.CategorizationRule rule, Guid[] ids, CancellationToken token);
+
     Task<int> CreateAndApplyRuleAsync(Guid organizationId, Guid transactionId, Guid categoryAccountId,
         CancellationToken cancellationToken = default);
 

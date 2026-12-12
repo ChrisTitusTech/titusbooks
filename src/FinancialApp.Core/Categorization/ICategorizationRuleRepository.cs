@@ -2,6 +2,9 @@ namespace FinancialApp.Core.Categorization;
 
 public interface ICategorizationRuleRepository
 {
+    Task<bool> UpdateAsync(CategorizationRule original, CategorizationRule updated, CancellationToken token);
+    Task<bool> DeleteAsync(Guid organizationId, Guid ruleId, CancellationToken token);
+
     Task AddAsync(
         CategorizationRule rule,
         CancellationToken cancellationToken = default);
