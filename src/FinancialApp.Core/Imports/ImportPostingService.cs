@@ -24,7 +24,7 @@ public sealed class ImportPostingService
 
     public async Task<ImportPostingResult> PostAsync(
         Guid organizationId,
-        Guid sourceAccountId,
+        Guid? sourceAccountId,
         IReadOnlyCollection<Guid> transactionIds,
         Guid? merchantFeeAccountId = null,
         CancellationToken cancellationToken = default)
@@ -37,17 +37,6 @@ public sealed class ImportPostingService
             throw new ImportPostingException("Select at least one imported transaction.");
         }
 
-        var sourceAccount = await GetRequiredAccountAsync(
-            organizationId,
-            sourceAccountId,
-            cancellationToken);
-        EnsureActive(sourceAccount);
-        if (!BalanceSheetAccountTypes.Contains(sourceAccount.AccountType))
-        {
-            throw new ImportPostingException(
-                "Posting account must be an asset, liability, or equity account.");
-        }
-
         var transactions = await postingRepository.ListForPostingAsync(
             organizationId,
             distinctIds,
@@ -58,13 +47,30 @@ public sealed class ImportPostingService
                 "Every selected transaction must exist and be categorized.");
         }
 
+        // Resolve each source once and validate every group before the single repository write.
+        var sources = new Dictionary<Guid, Account>();
         var entries = new List<JournalEntry>(transactions.Count);
         Account? merchantFeeAccount = null;
         foreach (var transaction in transactions)
         {
-            if (transaction.SourceAccountId is Guid expected && expected != sourceAccountId)
+            if (sourceAccountId.HasValue && transaction.SourceAccountId is Guid savedId && sourceAccountId != savedId)
             {
-                throw new ImportPostingException("Select only transactions imported for the chosen posting account.");
+                throw new ImportPostingException("The posting account must match the imported account.");
+            }
+
+            var id = transaction.SourceAccountId ?? sourceAccountId
+                ?? throw new ImportPostingException("Select a posting account for imports without a saved account.");
+            if (!sources.TryGetValue(id, out var sourceAccount))
+            {
+                sourceAccount = await GetRequiredAccountAsync(organizationId, id, cancellationToken);
+                EnsureActive(sourceAccount);
+                if (!BalanceSheetAccountTypes.Contains(sourceAccount.AccountType))
+                {
+                    throw new ImportPostingException(
+                        "Posting account must be an asset, liability, or equity account.");
+                }
+
+                sources.Add(id, sourceAccount);
             }
 
             if (transaction.Status != ImportedTransactionStatus.Categorized

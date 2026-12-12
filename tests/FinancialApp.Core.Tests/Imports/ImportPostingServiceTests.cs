@@ -13,6 +13,43 @@ public sealed class ImportPostingServiceTests
     private readonly Guid merchantFeeAccountId = Guid.NewGuid();
 
     [Fact]
+    public async Task MixedSourcesUseSavedAccountsInOneBalancedBatch()
+    {
+        var sale = Transaction(97, incomeAccountId) with
+        {
+            SourceAccountId = cashAccountId, Kind = ImportedTransactionKind.Payment,
+            GrossAmount = 100, NetAmount = 97, FeeAmount = 3
+        };
+        var expense = Transaction(-10, expenseAccountId) with { SourceAccountId = checkingAccountId };
+        var repository = new InMemoryPostingRepository([sale, expense]);
+
+        await CreateService(repository).PostAsync(organizationId, null, [sale.Id, expense.Id], merchantFeeAccountId);
+
+        Assert.Equal(1, repository.Writes);
+        Assert.Equal(2, repository.Entries.Count);
+        Assert.All(repository.Entries, entry => Assert.True(entry.IsBalanced));
+        Assert.Contains(repository.Entries.Single(e => e.SourceImportedTransactionId == sale.Id).Lines,
+            line => line.AccountId == cashAccountId && line.Debit == 97);
+        Assert.Contains(repository.Entries.Single(e => e.SourceImportedTransactionId == expense.Id).Lines,
+            line => line.AccountId == checkingAccountId && line.Credit == 10);
+    }
+
+    [Fact]
+    public async Task MixedSourcesRejectMissingInvalidOrOverriddenAccountsBeforeWriting()
+    {
+        var valid = Transaction(-10, expenseAccountId) with { SourceAccountId = checkingAccountId };
+        var other = Transaction(50, incomeAccountId);
+        foreach (var id in new Guid?[] { null, expenseAccountId, Guid.NewGuid(), cashAccountId })
+        {
+            var repository = new InMemoryPostingRepository([valid, other with { SourceAccountId = id }]);
+            Guid? requested = id == cashAccountId ? checkingAccountId : null;
+            await Assert.ThrowsAsync<ImportPostingException>(() =>
+                CreateService(repository).PostAsync(organizationId, requested, [valid.Id, other.Id]));
+            Assert.Equal(0, repository.Writes);
+        }
+    }
+
+    [Fact]
     public async Task PostAsync_RejectsMixedCurrencyBatchBeforeWritingAnyEntries()
     {
         var local = Transaction(-10m, expenseAccountId);
@@ -191,6 +228,8 @@ public sealed class ImportPostingServiceTests
     private sealed class InMemoryPostingRepository(
         IReadOnlyList<ImportedTransaction> transactions) : IImportPostingRepository
     {
+        public int Writes { get; private set; }
+
         public List<JournalEntry> Entries { get; } = [];
 
         public IReadOnlyDictionary<Guid, Guid> ExpectedCategoryAccountIds { get; private set; }
@@ -215,6 +254,7 @@ public sealed class ImportPostingServiceTests
             IReadOnlyDictionary<Guid, Guid> expectedCategoryAccountIds,
             CancellationToken cancellationToken = default)
         {
+            Writes++;
             Entries.AddRange(journalEntries);
             ExpectedCategoryAccountIds = expectedCategoryAccountIds;
             return Task.CompletedTask;
