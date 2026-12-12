@@ -12,6 +12,56 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task StartupShowsConnectionProgressAndReusesTheInitialRequest()
+    {
+        var pending = new TaskCompletionSource<IReadOnlyList<OrganizationSummary>>();
+        var requests = 0;
+        using var client = Client(_ =>
+        {
+            requests++;
+            return Json(Array.Empty<OrganizationSummary>());
+        });
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client));
+        var startup = model.InitializeAsync(pending.Task);
+        Assert.True(model.IsConnecting);
+        Assert.False(model.ShowCompanySetup);
+        await model.LoadOrganizationsAsync();
+        Assert.Equal(0, requests);
+
+        pending.SetException(new HttpRequestException("Offline"));
+        await startup;
+        Assert.False(model.IsConnecting);
+        Assert.True(model.ShowCompanySetup);
+        Assert.Contains("Could not connect", model.WorkspaceMessage);
+
+        await model.LoadOrganizationsAsync();
+        Assert.Equal(1, requests);
+        Assert.Contains("reachable", model.ApiHealthMessage);
+        Assert.Contains("Create an organization", model.WorkspaceMessage);
+    }
+
+    [Fact]
+    public async Task StartupShowsLoadingUntilCompanyFiguresArrive()
+    {
+        var report = new TaskCompletionSource<HttpResponseMessage>();
+        using var client = Client(path => path.Contains("/reports/")
+            ? report.Task : Json(Array.Empty<AccountSummary>()));
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client));
+        await model.InitializeAsync(Task.FromResult<IReadOnlyList<OrganizationSummary>>([Company()]));
+        Assert.False(model.ShowCompanySetup);
+        Assert.True(model.HasCompany);
+        Assert.False(model.DashboardReady);
+        Assert.Contains("Loading", model.DashboardStatus);
+        var ready = new TaskCompletionSource<bool>();
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(model.DashboardReady)) ready.TrySetResult(model.DashboardReady);
+        };
+        report.SetResult(Response(new ProfitAndLossReportSummary(Date, Date, [], [], 0, 0, 0)));
+        Assert.True(await ready.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public async Task TransferReviewRequiresTwoCandidatesAndAllowsUndoFromOneSide()
     {
         var changes = 0;

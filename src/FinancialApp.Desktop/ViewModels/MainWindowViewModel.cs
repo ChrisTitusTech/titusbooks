@@ -27,7 +27,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private NavigationPage currentPage = NavigationPage.Home;
 
     [ObservableProperty]
-    private string apiHealthMessage = "API health has not been checked.";
+    private string apiHealthMessage = "Connecting...";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCompanySetup))]
+    private bool isConnecting;
 
     [ObservableProperty]
     private string workspaceMessage = "Load or create an organization to begin.";
@@ -42,8 +46,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private string newOrganizationName = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCompany))]
+    [NotifyPropertyChangedFor(nameof(HasCompany), nameof(ShowCompanySetup))]
     private OrganizationSummary? selectedOrganization;
+
+    public bool ShowCompanySetup => !IsConnecting && !HasCompany;
 
     public bool HasCompany => SelectedOrganization is not null;
 
@@ -111,12 +117,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public ObservableCollection<OrganizationSummary> Organizations { get; } = [];
 
-    public async Task CheckApiHealthAsync(ApiHealthClient apiHealthClient, CancellationToken cancellationToken = default)
-    {
-        var health = await apiHealthClient.CheckHealthAsync(cancellationToken);
-        ApiHealthMessage = health.Message;
-    }
-
     [RelayCommand]
     private async Task NavigateAsync(string page)
     {
@@ -144,12 +144,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 await LoadReconciliationAsync();
             }
         }
-    }
-
-    [RelayCommand]
-    public async Task InitializeAsync()
-    {
-        await LoadOrganizationsAsync();
     }
 
     [RelayCommand]
@@ -193,9 +187,20 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (!IsConnecting)
+        {
+            await InitializeAsync(apiClient.ListOrganizationsAsync());
+        }
+    }
+
+    public async Task InitializeAsync(Task<IReadOnlyList<OrganizationSummary>> companies)
+    {
+        IsConnecting = true;
+        ApiHealthMessage = "Connecting...";
+        WorkspaceMessage = "Connecting to the bookkeeping server...";
         try
         {
-            var organizations = await apiClient.ListOrganizationsAsync();
+            var organizations = await companies;
             ApiHealthMessage = "API is reachable.";
             var selectedId = SelectedOrganization?.Id;
             SelectedOrganization = null;
@@ -219,7 +224,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
         catch (Exception exception) when (IsApiError(exception))
         {
+            ApiHealthMessage = "Connection failed.";
             ShowError(exception);
+        }
+        finally
+        {
+            IsConnecting = false;
         }
     }
 

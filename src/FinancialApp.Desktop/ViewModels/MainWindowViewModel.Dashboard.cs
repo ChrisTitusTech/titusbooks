@@ -9,6 +9,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private bool dashboardReady;
 
+    [ObservableProperty]
+    private string dashboardStatus = "Loading company figures...";
+
     public IEnumerable<AccountRegisterEntrySummary> RecentEntries => RegisterEntries.Take(5);
 
     [ObservableProperty]
@@ -70,6 +73,7 @@ public sealed partial class MainWindowViewModel
         {
             if (loadVersion == dashboardLoadVersion)
             {
+                DashboardStatus = "Company figures unavailable";
                 ShowError(exception);
             }
         }
@@ -77,6 +81,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearDashboard()
     {
+        DashboardStatus = "Loading company figures...";
         DashboardReady = false;
         DashboardIncomeSources.Clear();
         DashboardExpenseCategories.Clear();

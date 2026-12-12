@@ -6,7 +6,14 @@
              x:DataType="vm:MainWindowViewModel">
     <ScrollViewer>
         <StackPanel Spacing="12">
-            <Border Classes="panel" IsVisible="{Binding !HasCompany}" Padding="24">
+            <Border Classes="panel" IsVisible="{Binding IsConnecting}" Padding="24">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Connecting to your books..." FontSize="20" FontWeight="SemiBold"/>
+                    <ProgressBar IsIndeterminate="True" Height="3" Foreground="#087868"/>
+                    <Button Command="{Binding NavigateCommand}" CommandParameter="Setup" Content="Connection settings"/>
+                </StackPanel>
+            </Border>
+            <Border Classes="panel" IsVisible="{Binding ShowCompanySetup}" Padding="24">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Open your books" FontSize="21" FontWeight="SemiBold"/>
                     <TextBlock Text="Connect to your API and choose or create a company to see its accounts and activity."/>
@@ -22,7 +29,7 @@
                 <Button Grid.Column="2" Command="{Binding NavigateCommand}" CommandParameter="Reports" Content="View reports"/>
             </Grid>
             <StackPanel IsVisible="{Binding HasCompany}">
-                <TextBlock IsVisible="{Binding !DashboardReady}" Text="Company figures unavailable" Foreground="#586D82"/>
+                <TextBlock IsVisible="{Binding !DashboardReady}" Text="{Binding DashboardStatus}" Foreground="#586D82"/>
             </StackPanel>
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding DashboardReady}">
                 <Border Classes="panel" Grid.Column="0">
