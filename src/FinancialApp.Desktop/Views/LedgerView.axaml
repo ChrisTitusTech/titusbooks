@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FinancialApp.Desktop.ViewModels"
+             xmlns:books="using:FinancialApp.Core.Accounting"
+             xmlns:api="using:FinancialApp.Core.Api"
+             x:Class="FinancialApp.Desktop.Views.LedgerView"
+             x:DataType="vm:MainWindowViewModel">
+    <UserControl.Resources>
+        <DataTemplate x:Key="AccountName" x:DataType="api:AccountSummary">
+            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+    </UserControl.Resources>
+    <TabControl SelectedIndex="{Binding LedgerTab, Mode=TwoWay}" IsEnabled="{Binding !PostingJournal}">
+        <TabItem Header="Statements and journal" FontSize="15">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+                <Grid ColumnDefinitions="*,138,138,Auto,Auto" ColumnSpacing="8">
+                    <ComboBox ItemsSource="{Binding LedgerTypes}" SelectedItem="{Binding LedgerType}"/>
+                    <TextBox Grid.Column="1" IsVisible="{Binding IsGeneralLedger}" Text="{Binding LedgerStart}"
+                             PlaceholderText="Start (optional)" ToolTip.Tip="Start date YYYY-MM-DD"/>
+                    <TextBox Grid.Column="2" Text="{Binding LedgerEnd}" ToolTip.Tip="Through date YYYY-MM-DD"/>
+                    <Button Grid.Column="3" Classes="primary" Content="Run report" Command="{Binding RunLedgerCommand}"/>
+                    <Button Grid.Column="4" Content="Export CSV" Command="{Binding ExportLedgerCommand}"/>
+                </Grid>
+                <Grid Grid.Row="1" ColumnDefinitions="*,2*,Auto" ColumnSpacing="8" IsVisible="{Binding IsGeneralLedger}">
+                    <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding LedgerAccount}"
+                              ItemTemplate="{StaticResource AccountName}" PlaceholderText="All accounts"/>
+                    <TextBox Grid.Column="1" Text="{Binding LedgerEntryId}" PlaceholderText="Entry ID (optional)"/>
+                    <Button Grid.Column="2" Command="{Binding ClearFiltersCommand}" Content="Clear filters"/>
+                </Grid>
+                <Grid Grid.Row="2" ColumnDefinitions="120,*,138,158" Background="#E5EDF3">
+                    <TextBlock Margin="10,6" Text="Date / type" FontWeight="SemiBold"/>
+                    <TextBlock Margin="10,6" Grid.Column="1" Text="Account" FontWeight="SemiBold"/>
+                    <TextBlock Margin="10,6" Grid.Column="2" HorizontalAlignment="Right" Text="{Binding DebitTitle}" FontWeight="SemiBold"/>
+                    <TextBlock Margin="10,6" Grid.Column="3" HorizontalAlignment="Right" Text="{Binding CreditTitle}" FontWeight="SemiBold"/>
+                </Grid>
+                <ListBox Grid.Row="3" IsVisible="{Binding IsGeneralLedger}" Background="White"
+                         ItemsSource="{Binding Ledger.Lines}" SelectedItem="{Binding SelectedLine}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="books:LedgerLine">
+                            <Grid ColumnDefinitions="120,*,138,158">
+                                <TextBlock Margin="10,6" Text="{Binding EntryDate}"/>
+                                <StackPanel Grid.Column="1" Margin="10,5">
+                                    <TextBlock Text="{Binding AccountName}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Memo}" Foreground="#52687D" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Margin="10,6" HorizontalAlignment="Right" Text="{Binding Debit, StringFormat='{}{0:N2}'}"/>
+                                <TextBlock Grid.Column="3" Margin="10,6" HorizontalAlignment="Right" Text="{Binding Credit, StringFormat='{}{0:N2}'}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <ListBox Grid.Row="3" IsVisible="{Binding !IsGeneralLedger}" Background="White" ItemsSource="{Binding Ledger.Balances}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="api:BalanceRow">
+                            <Grid ColumnDefinitions="120,*,138,158">
+                                <TextBlock Margin="10,6" Text="{Binding Section}" Foreground="#52687D"/>
+                                <TextBlock Grid.Column="1" Margin="10,6" Text="{Binding Account}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="2" Margin="10,6" HorizontalAlignment="Right" Text="{Binding Debit, StringFormat='{}{0:N2}'}"/>
+                                <TextBlock Grid.Column="3" Margin="10,6" HorizontalAlignment="Right" Text="{Binding Credit, StringFormat='{}{0:N2}'}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="4" Spacing="8">
+                    <Grid ColumnDefinitions="*,138,158" Background="#E0F2EC">
+                        <TextBlock Margin="10,6" Text="Totals" FontWeight="SemiBold"/>
+                        <TextBlock Margin="10,6" Grid.Column="1" HorizontalAlignment="Right" Text="{Binding Ledger.TotalDebits, StringFormat='{}{0:N2}'}" FontWeight="SemiBold"/>
+                        <TextBlock Margin="10,6" Grid.Column="2" HorizontalAlignment="Right" Text="{Binding Ledger.TotalCredits, StringFormat='{}{0:N2}'}" FontWeight="SemiBold"/>
+                    </Grid>
+                    <Border Classes="panel" IsVisible="{Binding HasDetail}" Padding="10,6">
+                        <StackPanel Spacing="5">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                <TextBlock Classes="section" Text="{Binding Detail.Source}"/>
+                                <SelectableTextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Detail.EntryId}"/>
+                                <Button Grid.Column="2" Content="Source import" IsVisible="{Binding HasSource}" Command="{Binding SourceImportCommand}"/>
+                                <Button Grid.Column="3" Content="Linked entry" IsVisible="{Binding HasRelatedEntry}" Command="{Binding RelatedCommand}"/>
+                            </Grid>
+                            <TextBlock Text="{Binding Detail.Memo}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail.Memo}"/>
+                            <ScrollViewer MaxHeight="82">
+                                <ItemsControl ItemsSource="{Binding JournalDetail}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="books:LedgerLine">
+                                            <Grid ColumnDefinitions="*,138,158">
+                                                <TextBlock Text="{Binding AccountName}"/>
+                                                <TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding Debit, StringFormat='{}{0:N2}'}"/>
+                                                <TextBlock Grid.Column="2" HorizontalAlignment="Right" Text="{Binding Credit, StringFormat='{}{0:N2}'}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Grid IsVisible="{Binding CanReverse}" ColumnDefinitions="140,*,Auto" ColumnSpacing="8">
+                                <TextBox Text="{Binding ReversalDate}" ToolTip.Tip="Reversal date YYYY-MM-DD"/>
+                                <TextBox Grid.Column="1" Text="{Binding ReversalReason}" PlaceholderText="Reason for reversal"/>
+                                <Button Grid.Column="2" Command="{Binding PostJournalCommand}" CommandParameter="reverse" Content="Post reversal"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </TabItem>
+        <TabItem Header="New adjustment" FontSize="15">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+                <TextBlock Text="Enter a debit or credit on each line. Total debits and credits must match."/>
+                <Grid Grid.Row="1" ColumnDefinitions="150,*" ColumnSpacing="10">
+                    <TextBox Text="{Binding PostingDate}" ToolTip.Tip="Posting date YYYY-MM-DD"/>
+                    <TextBox Grid.Column="1" Text="{Binding PostingReason}" PlaceholderText="Reason for adjustment"/>
+                </Grid>
+                <Grid Grid.Row="2" ColumnDefinitions="*,160,160" ColumnSpacing="10">
+                    <TextBlock Text="Account" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="1" Text="Debit" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="2" Text="Credit" FontWeight="SemiBold"/>
+                </Grid>
+                <ScrollViewer Grid.Row="3">
+                    <ItemsControl ItemsSource="{Binding AdjustmentRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AdjustmentRow">
+                                <Grid ColumnDefinitions="*,160,160" ColumnSpacing="10" Margin="0,3">
+                                    <ComboBox ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account}" ItemTemplate="{StaticResource AccountName}" PlaceholderText="Choose account"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Debit}" PlaceholderText="0.00"/>
+                                    <TextBox Grid.Column="2" Text="{Binding Credit}" PlaceholderText="0.00"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                    <Button Command="{Binding AddLineCommand}" Content="Add line"/>
+                    <Button Grid.Column="1" Command="{Binding RemoveLineCommand}" Content="Remove last line"/>
+                    <Button Grid.Column="3" Classes="primary" Command="{Binding PostJournalCommand}" CommandParameter="adjust" Content="Post adjustment"/>
+                </Grid>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</UserControl>

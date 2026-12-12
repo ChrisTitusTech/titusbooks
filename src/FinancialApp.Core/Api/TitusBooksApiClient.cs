@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace FinancialApp.Core.Api;
 
-public sealed class TitusBooksApiClient
+public sealed partial class TitusBooksApiClient
 {
     private readonly HttpClient httpClient;
 

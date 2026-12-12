@@ -92,6 +92,13 @@
                         <TextBlock Text="Reports" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button Classes="nav" Classes.active="{Binding IsLedgerPage}"
+                        Command="{Binding NavigateCommand}" CommandParameter="Ledger">
+                    <StackPanel Orientation="Horizontal" Spacing="11">
+                        <PathIcon Width="15" Height="15" Data="M0 0H3V18H0Z M5 0H18V3H5Z M5 7H18V10H5Z M5 15H18V18H5Z"/>
+                        <TextBlock Text="Ledger" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Border Height="1" Margin="10,12" Background="#304458"/>
                 <Button Classes="nav" Classes.active="{Binding IsSetupPage}"
                         Command="{Binding NavigateCommand}" CommandParameter="Setup">
@@ -132,6 +139,7 @@
                 <views:AccountsView IsVisible="{Binding IsAccountsPage}"/>
                 <views:ReconciliationView IsVisible="{Binding IsReconciliationPage}"/>
                 <views:ReportsView IsVisible="{Binding IsReportsPage}"/>
+                <views:LedgerView IsVisible="{Binding IsLedgerPage}"/>
                 <views:SetupView IsVisible="{Binding IsSetupPage}"/>
             </Grid>
             <Border Grid.Row="2" Background="#E5EDF3" Padding="18,6">

@@ -262,6 +262,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NavigationPage.Transactions => "Transactions",
         NavigationPage.Imports => "Import transactions",
         NavigationPage.Reports => "Reports",
+        NavigationPage.Ledger => "Ledger and adjustments",
         NavigationPage.Reconciliation => "Reconciliation",
         _ => "Company setup"
     };
@@ -386,6 +387,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             else if (targetPage == NavigationPage.Reports && SelectedOrganization is not null)
             {
                 await LoadReportAsync();
+            }
+            else if (targetPage == NavigationPage.Ledger)
+            {
+                await RunLedgerAsync();
             }
             else if (targetPage == NavigationPage.Imports)
             {
@@ -788,6 +793,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             }
 
             ClearReport();
+            ClearLedger();
             TransactionAmount = string.Empty;
             TransactionMemo = string.Empty;
             WorkspaceMessage = $"Transaction posted. Journal entry {entry.Id}.";
@@ -1192,6 +1198,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     SelectedImportPostingAccount.Id,
                     SelectedImportFeeAccount?.Id));
             ClearReport();
+            ClearLedger();
             await LoadRegisterAsync();
             WorkspaceMessage = $"{result.PostedCount} imported transaction(s) posted.";
             await LoadImportedTransactionsAsync();
@@ -1297,6 +1304,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsTransactionsPage));
         OnPropertyChanged(nameof(IsImportsPage));
         OnPropertyChanged(nameof(IsReportsPage));
+        OnPropertyChanged(nameof(IsLedgerPage));
         OnPropertyChanged(nameof(IsReconciliationPage));
     }
 
@@ -1381,6 +1389,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void ClearAccountState()
     {
+        ResetLedger();
         Interlocked.Increment(ref accountLoadVersion);
         Interlocked.Increment(ref registerLoadVersion);
         Accounts.Clear();

@@ -8,5 +8,6 @@ public enum NavigationPage
     Transactions,
     Imports,
     Reports,
+    Ledger,
     Reconciliation
 }

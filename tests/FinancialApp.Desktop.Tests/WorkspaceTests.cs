@@ -11,6 +11,46 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task AsOfStatementsExcludeJournalFiltersAndChangingCompanyClearsAdjustment()
+    {
+        var company = Company();
+        using var client = Client(path => path.Contains("/reports/")
+            ? Json(new LedgerReport([], [], 40, 40))
+            : Json(Array.Empty<AccountSummary>()));
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+        {
+            CurrentPage = NavigationPage.Ledger,
+            SelectedOrganization = company,
+            LedgerStart = "invalid",
+            LedgerEntryId = "invalid",
+            LedgerType = "Trial Balance"
+        };
+        await model.RunLedgerAsync();
+        Assert.Equal(40m, model.Ledger!.TotalCredits);
+        model.AdjustmentRows[0].Debit = "75.30";
+        model.PostingReason = "Example adjustment";
+        model.SelectedOrganization = Company();
+
+        Assert.Null(model.Ledger);
+        Assert.Empty(model.PostingReason);
+        Assert.All(model.AdjustmentRows, line => Assert.Empty(line.Debit));
+    }
+
+    [Fact]
+    public async Task ChangingLedgerDateDiscardsPendingResponse()
+    {
+        var pending = new TaskCompletionSource<HttpResponseMessage>();
+        using var client = Client(path => path.Contains("/reports/") ? pending.Task : Json(Array.Empty<AccountSummary>()));
+        var model = Workspace(client, NavigationPage.Ledger);
+        var load = model.RunLedgerAsync();
+        model.LedgerEnd = "2025-01-01";
+        pending.SetResult(Response(new LedgerReport([], [], 99, 99)));
+        await load;
+
+        Assert.Null(model.Ledger);
+    }
+
+    [Fact]
     public async Task AccountRefreshDoesNotGuessFeeOrPostingAccountAndChoosesDistinctTransferAccounts()
     {
         var company = Company();
