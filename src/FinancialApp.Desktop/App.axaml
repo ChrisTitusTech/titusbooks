@@ -3,13 +3,63 @@
              x:Class="FinancialApp.Desktop.App"
              xmlns:local="using:FinancialApp.Desktop"
              RequestedThemeVariant="Light">
-             <!-- Use a fixed light shell until the app has full theme-aware resources. -->
-
     <Application.DataTemplates>
         <local:ViewLocator/>
     </Application.DataTemplates>
-  
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme DensityStyle="Compact"/>
+        <Style Selector="Window">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#182C40"/>
+        </Style>
+        <Style Selector="Button, ComboBox, TextBox">
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="CornerRadius" Value="6"/>
+        </Style>
+        <Style Selector="ComboBox, TextBox">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="BorderBrush" Value="#C5D1DD"/>
+            <Setter Property="Background" Value="White"/>
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#25475C"/>
+            <Setter Property="BorderBrush" Value="#C5D1DD"/>
+        </Style>
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="#087868"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#075D53"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="ListBox">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="0,0,7,7"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Padding" Value="16,13"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="#DCE4EB"/>
+        </Style>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
     </Application.Styles>
 </Application>

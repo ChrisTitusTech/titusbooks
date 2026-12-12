@@ -11,6 +11,50 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task AccountRefreshDoesNotGuessFeeOrPostingAccountAndChoosesDistinctTransferAccounts()
+    {
+        var company = Company();
+        var bank = new AccountSummary(Guid.NewGuid(), company.Id, "Bank", "Asset", null, "USD", true);
+        var savings = bank with { Id = Guid.NewGuid(), Name = "Savings" };
+        var expense = bank with { Id = Guid.NewGuid(), Name = "Coffee", AccountType = "Expense" };
+        using var client = Client(path => path.EndsWith("/accounts")
+            ? Json(new[] { expense, bank, savings })
+            : Json(Array.Empty<AccountRegisterEntrySummary>()));
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+        {
+            CurrentPage = NavigationPage.Accounts,
+            SelectedOrganization = company
+        };
+        await model.LoadAccountsAsync();
+        model.SelectedTransactionType = "Transfer";
+
+        Assert.Null(model.SelectedImportFeeAccount);
+        Assert.Null(model.SelectedImportPostingAccount);
+        Assert.Null(model.SelectedImportCategory);
+        Assert.Equal(bank, model.SelectedFromAccount);
+        Assert.Equal(savings, model.SelectedToAccount);
+    }
+
+    [Fact]
+    public async Task ChangingReportDatesRemovesPreviouslyDisplayedFigures()
+    {
+        using var client = Client(path => path.Contains("/reports/")
+            ? Json(new ProfitAndLossReportSummary(Date, Date, [new(Guid.NewGuid(), "Sales", 42m)], [], 42m, 0m, 42m))
+            : Json(Array.Empty<AccountSummary>()));
+        var model = Workspace(client, NavigationPage.Reports);
+        await model.LoadReportAsync();
+        Assert.True(model.ReportReady);
+        Assert.Equal(42m, model.ReportResultAmount);
+
+        model.ReportEndDate = "invalid";
+        await model.LoadReportAsync();
+
+        Assert.False(model.ReportReady);
+        Assert.Empty(model.ReportRows);
+        Assert.Equal(0m, model.ReportResultAmount);
+    }
+
+    [Fact]
     public async Task SwitchingCompanyDiscardsDelayedReportAndDraft()
     {
         var pending = new TaskCompletionSource<HttpResponseMessage>();

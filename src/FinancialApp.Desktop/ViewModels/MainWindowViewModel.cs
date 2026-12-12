@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         WorkspaceMessage = exception switch
         {
+            HttpRequestException { StatusCode: null } => "Could not connect to the API. Check the address in Settings and retry.",
             OperationCanceledException => "The request timed out. Refresh to verify the result before retrying.",
             System.Text.Json.JsonException => "The API returned an invalid response. Check the API URL.",
             _ => exception.Message
@@ -45,7 +46,18 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private string newOrganizationName = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCompany))]
     private OrganizationSummary? selectedOrganization;
+
+    public bool HasCompany => SelectedOrganization is not null;
+
+    [ObservableProperty]
+    private bool dashboardReady;
+
+    [ObservableProperty]
+    private int importTab;
+
+    public IEnumerable<AccountRegisterEntrySummary> RecentEntries => RegisterEntries.Take(5);
 
     [ObservableProperty]
     private string newAccountName = string.Empty;
@@ -79,6 +91,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     private AccountSummary? selectedRegisterAccount;
+
+    [ObservableProperty]
+    private bool reportReady;
 
     [ObservableProperty]
     private string selectedReport = "Profit and Loss";
@@ -242,24 +257,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     public string PageTitle => CurrentPage switch
     {
-        NavigationPage.Home => SelectedOrganization?.Name ?? "Home",
+        NavigationPage.Home => "Overview",
         NavigationPage.Accounts => "Chart of accounts",
         NavigationPage.Transactions => "Transactions",
         NavigationPage.Imports => "Import transactions",
         NavigationPage.Reports => "Reports",
         NavigationPage.Reconciliation => "Reconciliation",
         _ => "Company setup"
-    };
-
-    public string PageDescription => CurrentPage switch
-    {
-        NavigationPage.Home => "Your books at a glance.",
-        NavigationPage.Accounts => "Create and maintain the accounts used by your books.",
-        NavigationPage.Transactions => "Record money in, money out, and transfers between accounts.",
-        NavigationPage.Imports => "Map a CSV file and review transactions before they enter staging.",
-        NavigationPage.Reports => "Review financial performance for a selected date range.",
-        NavigationPage.Reconciliation => "Match account activity to an external statement.",
-        _ => "Create a company and choose which set of books to work with."
     };
 
     public bool IsHomePage => CurrentPage == NavigationPage.Home;
@@ -379,6 +383,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             {
                 await LoadDashboardAsync();
             }
+            else if (targetPage == NavigationPage.Reports && SelectedOrganization is not null)
+            {
+                await LoadReportAsync();
+            }
             else if (targetPage == NavigationPage.Imports)
             {
                 await LoadImportedTransactionsAsync();
@@ -451,6 +459,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 return;
             }
 
+            DashboardReady = true;
             DashboardIncome = report.TotalIncome;
             DashboardExpenses = report.TotalExpenses;
             DashboardNetIncome = report.NetIncome;
@@ -486,6 +495,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         try
         {
             var organizations = await apiClient.ListOrganizationsAsync();
+            ApiHealthMessage = "API is reachable.";
             var selectedId = SelectedOrganization?.Id;
             SelectedOrganization = null;
             Organizations.Clear();
@@ -577,12 +587,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             SelectedRegisterAccount = Accounts.FirstOrDefault(account => account.Id == SelectedRegisterAccount?.Id)
                 ?? Accounts.FirstOrDefault(account => account.IsActive && account.AccountType == "Asset")
                 ?? Accounts.FirstOrDefault();
-            SelectedImportCategory = Accounts.FirstOrDefault(account =>
-                account.IsActive
-                && account.AccountType is "Expense" or "Income");
-            RefreshImportPostingAccountOptions();
-            RefreshImportFeeAccountOptions();
-            RefreshTransactionAccountOptions();
+            RefreshAccountOptions();
             WorkspaceMessage = "Accounts loaded.";
         }
         catch (Exception exception) when (IsApiError(exception))
@@ -639,7 +644,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 new CreateAccountCommand(
                     NewAccountName.Trim(),
                     SelectedAccountType,
-                    string.IsNullOrWhiteSpace(AccountSubtype) ? null : AccountSubtype.Trim()));
+                    string.IsNullOrWhiteSpace(AccountSubtype) ? null : AccountSubtype.Trim(),
+                    SelectedOrganization.BaseCurrency));
             if (account.OrganizationId != SelectedOrganization?.Id)
             {
                 return;
@@ -648,7 +654,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Accounts.Add(account);
             SelectedAccount = account;
             SelectedRegisterAccount ??= account;
-            RefreshTransactionAccountOptions();
+            RefreshAccountOptions();
             NewAccountName = string.Empty;
             AccountSubtype = string.Empty;
             WorkspaceMessage = "Account created.";
@@ -800,12 +806,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (apiClient is null || SelectedOrganization is null || SelectedRegisterAccount is null)
         {
             RegisterEntries.Clear();
+            OnPropertyChanged(nameof(RecentEntries));
             return;
         }
 
         try
         {
             RegisterEntries.Clear();
+            OnPropertyChanged(nameof(RecentEntries));
             var entries = await apiClient.ListRegisterAsync(SelectedOrganization.Id, SelectedRegisterAccount.Id);
 
             if (loadVersion != registerLoadVersion)
@@ -817,6 +825,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             {
                 RegisterEntries.Add(entry);
             }
+
+            OnPropertyChanged(nameof(RecentEntries));
         }
         catch (Exception exception) when (IsApiError(exception))
         {
@@ -835,10 +845,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        ClearReport();
+        var version = reportLoadVersion;
         try
         {
-            ClearReport();
-            var version = reportLoadVersion;
             switch (SelectedReport)
             {
                 case "Expenses by Category":
@@ -870,13 +880,17 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                     break;
             }
 
+            ReportReady = true;
             WorkspaceMessage = ReportRows.Count == 0
                 ? "The selected report has no activity for this date range."
                 : $"{SelectedReport} loaded.";
         }
         catch (Exception exception) when (IsApiError(exception))
         {
-            ShowError(exception);
+            if (version == reportLoadVersion)
+            {
+                ShowError(exception);
+            }
         }
     }
 
@@ -1006,6 +1020,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 return;
             }
 
+            ImportTab = 1;
             WorkspaceMessage =
                 $"Import complete: {result.PendingCount} pending, {result.CategorizedCount} categorized, {result.DuplicateCount} duplicates, {result.SkippedCount} skipped, {result.ErrorCount} errors.";
             await LoadImportedTransactionsAsync();
@@ -1045,7 +1060,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
             foreach (var transaction in transactions)
             {
-                ImportedTransactions.Add(new ImportInboxItemViewModel(transaction));
+                ImportedTransactions.Add(new ImportInboxItemViewModel(transaction) { CategoryName = CategoryName(transaction) });
             }
         }
         catch (Exception exception) when (IsApiError(exception))
@@ -1211,7 +1226,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             DisplayReconciliation(preview);
             WorkspaceMessage = preview.Difference == 0
                 ? "Reconciliation is balanced and ready to complete."
-                : $"Reconciliation difference: {preview.Difference:C}.";
+                : $"Reconciliation difference: {preview.Difference:N2} {SelectedReconciliationAccount?.Currency}.";
         }
         catch (Exception exception) when (IsApiError(exception))
         {
@@ -1276,7 +1291,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     partial void OnCurrentPageChanged(NavigationPage value)
     {
         OnPropertyChanged(nameof(PageTitle));
-        OnPropertyChanged(nameof(PageDescription));
         OnPropertyChanged(nameof(IsHomePage));
         OnPropertyChanged(nameof(IsSetupPage));
         OnPropertyChanged(nameof(IsAccountsPage));
@@ -1348,12 +1362,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (existingIndex is null)
         {
             Accounts.Add(account);
-            RefreshTransactionAccountOptions();
+            RefreshAccountOptions();
             return;
         }
 
         Accounts[existingIndex.Value] = account;
-        RefreshTransactionAccountOptions();
+        RefreshAccountOptions();
     }
 
     private void ReplaceAccounts(IEnumerable<AccountSummary> accounts)
@@ -1376,6 +1390,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NewAccountName = string.Empty;
         AccountSubtype = string.Empty;
         importCsvContent = null;
+        ImportTab = 0;
         ImportFileName = null;
         CsvHeaders.Clear();
         ImportPreviewRows.Clear();
@@ -1400,7 +1415,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Interlocked.Increment(ref reconciliationLoadVersion);
         ClearDashboard();
         ClearReport();
-        RefreshTransactionAccountOptions();
+        RefreshAccountOptions();
     }
 
     private bool TryCreateReconciliationCommand(
@@ -1530,8 +1545,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
 
         SelectedImportPostingAccount = ImportPostingAccountOptions
-            .FirstOrDefault(account => account.Id == selectedId)
-            ?? ImportPostingAccountOptions.FirstOrDefault();
+            .FirstOrDefault(account => account.Id == selectedId);
     }
 
     private void RefreshImportFeeAccountOptions()
@@ -1547,8 +1561,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         SelectedImportFeeAccount = ImportFeeAccountOptions
             .FirstOrDefault(account => account.Id == selectedId)
             ?? ImportFeeAccountOptions.FirstOrDefault(account =>
-                account.Name.Contains("fee", StringComparison.OrdinalIgnoreCase))
-            ?? ImportFeeAccountOptions.FirstOrDefault();
+                string.Equals(account.Name, "Merchant Fees", StringComparison.OrdinalIgnoreCase));
     }
 
     private bool TryGetReportRequest(
@@ -1632,6 +1645,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ReportPrimaryLabel = "Total income";
         ReportSecondaryLabel = "Total expenses";
         ReportResultLabel = "Net income";
+        ReportReady = false;
         ReportRows.Clear();
         ReportPrimaryAmount = 0;
         ReportSecondaryAmount = 0;
@@ -1664,7 +1678,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
 
         var defaultCurrency = DefaultImportCurrency.Trim().ToUpperInvariant();
-        if (defaultCurrency.Length != 3)
+        if (defaultCurrency.Length != 3 || defaultCurrency.Any(character => !char.IsAsciiLetter(character)))
         {
             WorkspaceMessage = "Default currency must use a three-letter code.";
             return false;
@@ -1747,6 +1761,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void ClearDashboard()
     {
+        DashboardReady = false;
         DashboardIncomeSources.Clear();
         DashboardExpenseCategories.Clear();
         DashboardIncome = 0;
@@ -1754,11 +1769,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         DashboardNetIncome = 0;
     }
 
-    private void RefreshTransactionAccountOptions()
+    private void RefreshAccountOptions()
     {
+        OnPropertyChanged(nameof(ActiveAccounts));
+        foreach (var row in ImportedTransactions)
+        {
+            row.CategoryName = CategoryName(row.Transaction);
+        }
+
+        RefreshTransactionAccountOptions();
         RefreshImportPostingAccountOptions();
         RefreshImportFeeAccountOptions();
         RefreshReconciliationAccountOptions();
+    }
+
+    public IEnumerable<AccountSummary> ActiveAccounts => Accounts.Where(account => account.IsActive);
+
+    private string? CategoryName(ImportedTransactionSummary transaction) =>
+        Accounts.FirstOrDefault(account => account.Id == transaction.CategoryAccountId)?.Name;
+
+    private void RefreshTransactionAccountOptions()
+    {
         FromAccountOptions.Clear();
         ToAccountOptions.Clear();
 
@@ -1780,9 +1811,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             SelectedFromAccount = fromAccounts.FirstOrDefault();
         }
 
-        if (SelectedToAccount is null || !toAccounts.Any(account => account.Id == SelectedToAccount.Id))
+        if (SelectedToAccount is null || SelectedToAccount.Id == SelectedFromAccount?.Id
+            || !toAccounts.Any(account => account.Id == SelectedToAccount.Id))
         {
-            SelectedToAccount = toAccounts.FirstOrDefault();
+            SelectedToAccount = toAccounts.FirstOrDefault(account => account.Id != SelectedFromAccount?.Id);
         }
     }
 

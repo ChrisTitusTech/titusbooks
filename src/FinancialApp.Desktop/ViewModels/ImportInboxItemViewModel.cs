@@ -13,6 +13,9 @@ public sealed partial class ImportInboxItemViewModel : ObservableObject
     [ObservableProperty]
     private bool isSelected;
 
+    [ObservableProperty]
+    private string? categoryName;
+
     public ImportedTransactionSummary Transaction { get; }
 
     public Guid Id => Transaction.Id;

@@ -4,230 +4,134 @@
              xmlns:api="using:FinancialApp.Core.Api"
              x:Class="FinancialApp.Desktop.Views.HomeView"
              x:DataType="vm:MainWindowViewModel">
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="28,0,28,32"
-              ColumnDefinitions="*,310"
-              ColumnSpacing="24">
-            <StackPanel Spacing="22">
-                <Border Background="White"
-                        BorderBrush="#DCE2E9"
-                        BorderThickness="1"
-                        Padding="24">
-                    <Grid RowDefinitions="Auto,Auto,Auto"
-                          RowSpacing="18">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Profit and loss"
-                                           FontSize="19"
-                                           FontWeight="SemiBold"
-                                           Foreground="#172033"/>
-                                <TextBlock Text="{Binding DashboardPeriod}"
-                                           FontSize="12"
-                                           Foreground="#64748B"/>
-                            </StackPanel>
-                            <Button Grid.Column="1"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="Reports"
-                                    Content="View reports"
-                                    Background="Transparent"
-                                    Foreground="#087EA4"
-                                    BorderThickness="0"/>
-                        </Grid>
-
-                        <Grid Grid.Row="1"
-                              ColumnDefinitions="*,*,*"
-                              ColumnSpacing="28">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="{Binding DashboardIncome, StringFormat='{}{0:C}'}"
-                                           FontSize="28"
-                                           FontWeight="SemiBold"
-                                           Foreground="#172033"/>
-                                <TextBlock Text="INCOME"
-                                           FontSize="11"
-                                           Foreground="#64748B"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1"
-                                        Spacing="4">
-                                <TextBlock Text="{Binding DashboardExpenses, StringFormat='{}{0:C}'}"
-                                           FontSize="28"
-                                           FontWeight="SemiBold"
-                                           Foreground="#172033"/>
-                                <TextBlock Text="EXPENSES"
-                                           FontSize="11"
-                                           Foreground="#64748B"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2"
-                                        Spacing="4">
-                                <TextBlock Text="{Binding DashboardNetIncome, StringFormat='{}{0:C}'}"
-                                           FontSize="28"
-                                           FontWeight="SemiBold"
-                                           Foreground="#176B45"/>
-                                <TextBlock Text="NET INCOME"
-                                           FontSize="11"
-                                           Foreground="#64748B"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid Grid.Row="2"
-                              Height="12"
-                              ColumnDefinitions="2*,*">
-                            <Border Background="#28A6C7"/>
-                            <Border Grid.Column="1"
-                                    Background="#F0A32F"/>
-                        </Grid>
-                    </Grid>
-                </Border>
-
-                <Border Background="White"
-                        BorderBrush="#DCE2E9"
-                        BorderThickness="1"
-                        Padding="24">
-                    <Grid RowDefinitions="Auto,*"
-                          RowSpacing="16">
-                        <TextBlock Text="Income sources"
-                                   FontSize="19"
-                                   FontWeight="SemiBold"
-                                   Foreground="#172033"/>
-                        <ItemsControl Grid.Row="1"
-                                      ItemsSource="{Binding DashboardIncomeSources}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="api:AccountReportTotalSummary">
-                                    <Grid Margin="0,7"
-                                          ColumnDefinitions="*,140">
-                                        <TextBlock Text="{Binding AccountName}"
-                                                   Foreground="#334155"/>
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding Amount, StringFormat='{}{0:C}'}"
-                                                   HorizontalAlignment="Right"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="#172033"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </Border>
-
-                <Border Background="White"
-                        BorderBrush="#DCE2E9"
-                        BorderThickness="1"
-                        Padding="24">
-                    <Grid RowDefinitions="Auto,*"
-                          RowSpacing="16">
-                        <TextBlock Text="Expense categories"
-                                   FontSize="19"
-                                   FontWeight="SemiBold"
-                                   Foreground="#172033"/>
-                        <ItemsControl Grid.Row="1"
-                                      ItemsSource="{Binding DashboardExpenseCategories}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="api:AccountReportTotalSummary">
-                                    <Grid Margin="0,7"
-                                          ColumnDefinitions="*,140">
-                                        <TextBlock Text="{Binding AccountName}"
-                                                   Foreground="#334155"/>
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding Amount, StringFormat='{}{0:C}'}"
-                                                   HorizontalAlignment="Right"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="#172033"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </Border>
+    <ScrollViewer>
+        <StackPanel Spacing="12">
+            <Border Classes="panel" IsVisible="{Binding !HasCompany}" Padding="24">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Open your books" FontSize="21" FontWeight="SemiBold"/>
+                    <TextBlock Text="Connect to your API and choose or create a company to see its accounts and activity."/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="primary" Command="{Binding NavigateCommand}" CommandParameter="Setup" Content="Company settings"/>
+                        <Button Command="{Binding LoadOrganizationsCommand}" Content="Retry connection"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" IsVisible="{Binding HasCompany}">
+                <TextBlock Classes="section" Text="Profit and loss"/>
+                <TextBlock Grid.Column="1" Text="{Binding DashboardPeriod}" VerticalAlignment="Center" Foreground="#586D82"/>
+                <Button Grid.Column="2" Command="{Binding NavigateCommand}" CommandParameter="Reports" Content="View reports"/>
+            </Grid>
+            <StackPanel IsVisible="{Binding HasCompany}">
+                <TextBlock IsVisible="{Binding !DashboardReady}" Text="Company figures unavailable" Foreground="#586D82"/>
             </StackPanel>
-
-            <StackPanel Grid.Column="1"
-                        Spacing="22">
-                <Border Background="White"
-                        BorderBrush="#DCE2E9"
-                        BorderThickness="1"
-                        Padding="20">
-                    <Grid RowDefinitions="Auto,*"
-                          RowSpacing="12">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Accounts"
-                                       FontSize="18"
-                                       FontWeight="SemiBold"
-                                       Foreground="#172033"/>
-                            <Button Grid.Column="1"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="Accounts"
-                                    Content="Manage"
-                                    Background="Transparent"
-                                    Foreground="#087EA4"
-                                    BorderThickness="0"/>
-                        </Grid>
-                        <ItemsControl Grid.Row="1"
-                                      ItemsSource="{Binding Accounts}">
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding DashboardReady}">
+                <Border Classes="panel" Grid.Column="0">
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Border Background="#087868" Width="8" Height="8" CornerRadius="4"/>
+                            <TextBlock Text="Income" Foreground="#455D73" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding DashboardIncome, StringFormat='{}{0:N2}'}" FontSize="25" FontWeight="SemiBold"/>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" Grid.Column="1">
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Border Background="#B55225" Width="8" Height="8" CornerRadius="4"/>
+                            <TextBlock Text="Expenses" Foreground="#455D73" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding DashboardExpenses, StringFormat='{}{0:N2}'}" FontSize="25" FontWeight="SemiBold"/>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" Grid.Column="2">
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Border Background="#2859B0" Width="8" Height="8" CornerRadius="4"/>
+                            <TextBlock Text="Net income" Foreground="#455D73" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding DashboardNetIncome, StringFormat='{}{0:N2}'}" FontSize="25" FontWeight="SemiBold"/>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding DashboardReady}">
+                <Border Classes="panel" Grid.Column="0">
+                    <StackPanel Spacing="9">
+                        <TextBlock Classes="section" Text="Top income sources"/>
+                        <Border Height="1" Background="#E3EAF0"/>
+                        <TextBlock IsVisible="{Binding !DashboardIncomeSources.Count}" Text="No income recorded this year." Foreground="#586D82"/>
+                        <ItemsControl ItemsSource="{Binding DashboardIncomeSources}">
                             <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="api:AccountReportTotalSummary">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,5" ColumnSpacing="10">
+                                        <TextBlock Text="{Binding AccountName}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='{}{0:N2}'}" FontWeight="SemiBold"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Classes="panel" Grid.Column="1">
+                    <StackPanel Spacing="9">
+                        <TextBlock Classes="section" Text="Top expense categories"/>
+                        <Border Height="1" Background="#E3EAF0"/>
+                        <TextBlock IsVisible="{Binding !DashboardExpenseCategories.Count}" Text="No expenses recorded this year." Foreground="#586D82"/>
+                        <ItemsControl ItemsSource="{Binding DashboardExpenseCategories}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="api:AccountReportTotalSummary">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,5" ColumnSpacing="10">
+                                        <TextBlock Text="{Binding AccountName}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Amount, StringFormat='{}{0:N2}'}" FontWeight="SemiBold"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Border Classes="panel" IsVisible="{Binding HasCompany}">
+                <StackPanel Spacing="9">
+                    <Grid ColumnDefinitions="*,220,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="section" Text="Recent activity"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedRegisterAccount}"
+                                  PlaceholderText="Select an account">
+                            <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="api:AccountSummary">
-                                    <Grid Margin="0,7"
-                                          ColumnDefinitions="*,Auto">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Name}"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#172033"/>
-                                            <TextBlock Text="{Binding AccountSubtype}"
-                                                       FontSize="11"
-                                                       Foreground="#64748B"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding AccountType}"
-                                                   Foreground="#475569"/>
-                                    </Grid>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="2" Command="{Binding NavigateCommand}" CommandParameter="Transactions" Content="Open register"/>
                     </Grid>
-                </Border>
-
-                <Border Background="White"
-                        BorderBrush="#DCE2E9"
-                        BorderThickness="1"
-                        Padding="20">
-                    <Grid RowDefinitions="Auto,*"
-                          RowSpacing="12">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Recent activity"
-                                       FontSize="18"
-                                       FontWeight="SemiBold"
-                                       Foreground="#172033"/>
-                            <Button Grid.Column="1"
-                                    Command="{Binding NavigateCommand}"
-                                    CommandParameter="Transactions"
-                                    Content="Open"
-                                    Background="Transparent"
-                                    Foreground="#087EA4"
-                                    BorderThickness="0"/>
-                        </Grid>
-                        <ItemsControl Grid.Row="1"
-                                      ItemsSource="{Binding RegisterEntries}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="api:AccountRegisterEntrySummary">
-                                    <Grid Margin="0,8"
-                                          ColumnDefinitions="*,Auto">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Memo}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Foreground="#172033"/>
-                                            <TextBlock Text="{Binding EntryDate}"
-                                                       FontSize="11"
-                                                       Foreground="#64748B"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding Credit, StringFormat='{}{0:C}'}"
-                                                   Foreground="#8A3D3D"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                    <Grid ColumnDefinitions="100,*,*,140,140" ColumnSpacing="10" Background="#EFF4F7">
+                        <TextBlock Margin="8,6" Text="Date"/>
+                        <TextBlock Grid.Column="1" Margin="0,6" Text="Memo"/>
+                        <TextBlock Grid.Column="2" Margin="0,6" Text="Other account"/>
+                        <TextBlock Grid.Column="3" Margin="8,6" Text="Debit" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Column="4" Margin="8,6" Text="Credit" HorizontalAlignment="Right"/>
                     </Grid>
-                </Border>
-            </StackPanel>
-        </Grid>
+                    <TextBlock Text="No register entries to display." Foreground="#586D82" IsVisible="{Binding !RegisterEntries.Count}"/>
+                    <ItemsControl ItemsSource="{Binding RecentEntries}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="api:AccountRegisterEntrySummary">
+                                <Grid ColumnDefinitions="100,*,*,140,140" ColumnSpacing="10">
+                                    <TextBlock Margin="8,6" Text="{Binding EntryDate}"/>
+                                    <TextBlock Grid.Column="1" Margin="0,6" Text="{Binding Memo}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2" Margin="0,6" Text="{Binding OtherAccounts}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="3" Margin="8,6" Text="{Binding Debit, StringFormat='{}{0:N2}'}" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="4" Margin="8,6" Text="{Binding Credit, StringFormat='{}{0:N2}'}" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
     </ScrollViewer>
 </UserControl>

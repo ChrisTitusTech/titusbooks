@@ -4,6 +4,14 @@ TitusBooks is a multi-platform bookkeeping desktop app on an Avalonia + ASP.NET 
 
 Phases 0 through 10 of the roadmap are implemented locally. TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV report export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization/posting, reconciliation, and security hardening.
 
+## Desktop workflow
+
+- Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.
+- Overview shows year-to-date totals and up to five recent lines for the selected account. The toolbar shows the company currency.
+- Use Imports > CSV import to map and preview a file. Open Review inbox to categorize rows, choose the posting account and post. PayPal sales with fees need a merchant fee expense account.
+- Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
+- In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
+
 ## Files
 
 - `SPEC.md` - Product, accounting, database, import, security, and UX specification.
