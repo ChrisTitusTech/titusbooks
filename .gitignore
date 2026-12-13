@@ -12,3 +12,17 @@ publish/
 appsettings.Local.json
 .env
 .env.local
+
+# Local credentials, financial exports and database backups
+shopify.json
+api.env
+*.pfx
+*.key
+*.pem
+*.[cC][sS][vV]
+!tests/**/Fixtures/*.[cC][sS][vV]
+*.qbo
+*.ofx
+*.pdf
+*.dump
+*.backup

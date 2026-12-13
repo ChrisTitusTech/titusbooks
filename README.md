@@ -248,7 +248,7 @@ dotnet publish src/FinancialApp.Api/FinancialApp.Api.csproj \
   -o artifacts/publish/FinancialApp.Api
 ```
 
-Copy the published files to the server:
+Replace the example SSH destination with your server. The examples below use `titusbooks` for the Linux service user, group and PostgreSQL role. Create them first or substitute your own names in the commands and service template.
 
 ```bash
 rsync -av artifacts/publish/FinancialApp.Api/ deploy@server.example.com:/opt/titusbooks/api/
@@ -257,7 +257,7 @@ rsync -av artifacts/publish/FinancialApp.Api/ deploy@server.example.com:/opt/tit
 Apply all pending migrations before restarting an API deployment when automatic startup migrations are disabled:
 
 ```bash
-TITUSBOOKS_CONNECTIONSTRING="Host=127.0.0.1;Port=5432;Database=titusbooks;Username=titus;Password=..." \
+TITUSBOOKS_CONNECTIONSTRING="Host=127.0.0.1;Port=5432;Database=titusbooks;Username=titusbooks;Password=..." \
 dotnet run --project src/FinancialApp.Migrations/FinancialApp.Migrations.csproj
 ```
 
@@ -269,7 +269,7 @@ The server-side systemd service should set:
 ASPNETCORE_URLS=https://0.0.0.0:5443
 ASPNETCORE_Kestrel__Certificates__Default__Path=/etc/titusbooks/api.pfx
 ASPNETCORE_Kestrel__Certificates__Default__Password=...
-TITUSBOOKS_CONNECTIONSTRING=Host=127.0.0.1;Port=5432;Database=titusbooks;Username=titus;Password=...;Timeout=15;Command Timeout=120;Keepalive=30
+TITUSBOOKS_CONNECTIONSTRING=Host=127.0.0.1;Port=5432;Database=titusbooks;Username=titusbooks;Password=...;Timeout=15;Command Timeout=120;Keepalive=30
 TITUSBOOKS_POSTGRES_SSL_MODE=VerifyFull
 TITUSBOOKS_POSTGRES_ROOT_CERTIFICATE=/etc/titusbooks/postgres-root.crt
 TITUSBOOKS_RUN_MIGRATIONS=false
@@ -280,7 +280,7 @@ For PostgreSQL on the same host, choose the SSL mode that matches the deployment
 Keep `/etc/titusbooks/api.env` owned by `root`, readable by the service group only, and out of source control:
 
 ```bash
-sudo chown root:titus /etc/titusbooks/api.env
+sudo chown root:titusbooks /etc/titusbooks/api.env
 sudo chmod 0640 /etc/titusbooks/api.env
 ```
 
@@ -312,7 +312,7 @@ Back up PostgreSQL from the API/database host with a custom-format dump:
 install -d -m 0700 /var/backups/titusbooks
 PGPASSWORD='...' pg_dump \
   --host=127.0.0.1 \
-  --username=titus \
+  --username=titusbooks \
   --format=custom \
   --file=/var/backups/titusbooks/titusbooks-$(date +%F).dump \
   titusbooks
@@ -325,7 +325,7 @@ Restore into an empty database:
 ```bash
 PGPASSWORD='...' pg_restore \
   --host=127.0.0.1 \
-  --username=titus \
+  --username=titusbooks \
   --dbname=titusbooks \
   --clean \
   --if-exists \
