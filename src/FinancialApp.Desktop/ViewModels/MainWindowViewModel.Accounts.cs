@@ -5,6 +5,13 @@ using FinancialApp.Core.Api;
 
 namespace FinancialApp.Desktop.ViewModels;
 
+public sealed record ChartRow(string Name, AccountSummary? Account, int Count = 0)
+{
+    public bool IsAccount => Account != null;
+    public string? Subtype => Account?.AccountSubtype;
+    public bool Active => Account?.IsActive == true;
+}
+
 public sealed partial class MainWindowViewModel
 {
     [ObservableProperty]
@@ -17,7 +24,50 @@ public sealed partial class MainWindowViewModel
     private string accountSubtype = string.Empty;
 
     [ObservableProperty]
-    private AccountSummary? selectedAccount;
+    private ChartRow? selectedChartRow;
+
+    public AccountSummary? SelectedAccount => SelectedChartRow?.Account;
+
+    [ObservableProperty]
+    private string chartSearch = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChartEmpty))]
+    private IReadOnlyList<ChartRow> chartRows = [];
+
+    public bool ChartEmpty => ChartRows.Count == 0;
+
+    partial void OnChartSearchChanged(string value) => RebuildChart(SelectedAccount?.Id);
+
+    private void RebuildChart(Guid? selectedId)
+    {
+        var term = ChartSearch?.Trim() ?? "";
+        var rows = new List<ChartRow>();
+        foreach (var type in AccountTypes)
+        {
+            var label = type switch
+            {
+                "Asset" => "Assets",
+                "Liability" => "Liabilities",
+                "Expense" => "Expenses",
+                _ => type
+            };
+            var group = Accounts.Where(a => a.AccountType == type &&
+                    (type.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || label.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || a.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || a.AccountSubtype?.Contains(term, StringComparison.OrdinalIgnoreCase) == true))
+                .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(a => a.Id).ToList();
+            if (group.Count == 0) continue;
+
+            rows.Add(new ChartRow(label, null, group.Count));
+            rows.AddRange(group.Select(a => new ChartRow(a.Name, a)));
+        }
+
+        ChartRows = rows;
+        SelectedChartRow = rows.FirstOrDefault(r => r.Account != null && r.Account.Id == selectedId);
+    }
 
     private int accountLoadVersion;
 
@@ -64,7 +114,7 @@ public sealed partial class MainWindowViewModel
             }
 
             ReplaceAccounts(accounts);
-            SelectedAccount = Accounts.FirstOrDefault();
+            RebuildChart(SelectedAccount?.Id);
             SelectedRegisterAccount = Accounts.FirstOrDefault(account => account.Id == SelectedRegisterAccount?.Id)
                 ?? Accounts.FirstOrDefault(account => account.IsActive && account.AccountType == "Asset")
                 ?? Accounts.FirstOrDefault();
@@ -133,7 +183,8 @@ public sealed partial class MainWindowViewModel
             }
 
             Accounts.Add(account);
-            SelectedAccount = account;
+            ChartSearch = "";
+            RebuildChart(account.Id);
             SelectedRegisterAccount ??= account;
             RefreshAccountOptions();
             NewAccountName = string.Empty;
@@ -176,7 +227,8 @@ public sealed partial class MainWindowViewModel
             }
 
             ReplaceAccount(updatedAccount);
-            SelectedAccount = updatedAccount;
+            ChartSearch = "";
+            RebuildChart(updatedAccount.Id);
             NewAccountName = string.Empty;
             AccountSubtype = string.Empty;
             WorkspaceMessage = "Account updated.";
@@ -205,7 +257,7 @@ public sealed partial class MainWindowViewModel
             }
 
             ReplaceAccount(deactivatedAccount);
-            SelectedAccount = deactivatedAccount;
+            RebuildChart(deactivatedAccount.Id);
             WorkspaceMessage = "Account deactivated.";
         }
         catch (Exception exception) when (IsApiError(exception))

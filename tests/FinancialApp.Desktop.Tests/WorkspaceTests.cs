@@ -12,6 +12,71 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task ChartGroupsAndFiltersAccountsWithoutReorderingOtherPickers()
+    {
+        var company = Company();
+        var rent = new AccountSummary(Guid.NewGuid(), company.Id, "Rent", "Expense", null, "USD", true);
+        var card = rent with { Id = Guid.NewGuid(), Name = "Card", AccountType = "Liability" };
+        var cash = rent with { Id = Guid.NewGuid(), Name = "Wallet", AccountType = "Asset", AccountSubtype = "Cash" };
+        var ads = rent with { Id = Guid.NewGuid(), Name = "advertising", IsActive = false };
+        var accounts = new[] { rent, card, cash, ads };
+        using var client = Client(path => path.EndsWith("/accounts") ? Json(accounts) : Json(Array.Empty<AccountSummary>()));
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+            { SelectedOrganization = company };
+        await model.LoadAccountsAsync();
+
+        Assert.Equal(["Assets", "Wallet", "Liabilities", "Card", "Expenses", "advertising", "Rent"],
+            model.ChartRows.Select(row => row.Name));
+        Assert.Equal([1, 1, 2], model.ChartRows.Where(row => !row.IsAccount).Select(row => row.Count));
+        Assert.Equal(accounts, model.Accounts);
+        Assert.DoesNotContain(ads, model.ActiveAccounts);
+        model.SelectedChartRow = model.ChartRows.Last();
+        model.ChartSearch = " EXPENSE ";
+        Assert.Equal(rent, model.SelectedAccount);
+        model.ChartSearch = "cash";
+        Assert.Null(model.SelectedAccount);
+        Assert.Equal(cash, Assert.Single(model.ChartRows, row => row.IsAccount).Account);
+        model.ChartSearch = "liability";
+        Assert.Equal(card, Assert.Single(model.ChartRows, row => row.IsAccount).Account);
+        model.SelectedOrganization = null;
+        Assert.True(model.ChartEmpty);
+        Assert.Empty(model.ChartSearch);
+    }
+
+    [Fact]
+    public async Task ChartKeepsEditedAccountSelectedWhenItsSortPositionChanges()
+    {
+        var company = Company();
+        var first = new AccountSummary(Guid.NewGuid(), company.Id, "Cash", "Asset", null, "USD", true);
+        var added = first with { Id = Guid.NewGuid(), Name = "Wallet" };
+        var renamed = added with { Name = "Bank" };
+        var created = false;
+        using var client = Client(path =>
+        {
+            if (path.EndsWith("/deactivate")) return Json(renamed with { IsActive = false });
+            if (path.EndsWith($"/accounts/{added.Id}")) return Json(renamed);
+            if (path.EndsWith("/accounts")) return created ? Json(added) : Json(new[] { first });
+            return Json(Array.Empty<AccountSummary>());
+        });
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+            { SelectedOrganization = company };
+        await model.LoadAccountsAsync();
+        created = true;
+        model.NewAccountName = added.Name;
+        model.SelectedAccountType = "Asset";
+        await model.CreateAccountAsync();
+        Assert.Equal(added, model.ChartRows.Last().Account);
+        Assert.Equal(added, model.SelectedAccount);
+        model.NewAccountName = renamed.Name;
+        await model.RenameSelectedAccountAsync();
+        Assert.Equal(renamed, model.ChartRows[1].Account);
+        Assert.Equal(renamed, model.SelectedAccount);
+        await model.DeactivateSelectedAccountAsync();
+        Assert.False(model.ChartRows[1].Active);
+        Assert.Equal(added.Id, model.SelectedAccount?.Id);
+    }
+
+    [Fact]
     public async Task BankTransferUsesDedicatedActionAndNeverCreatesARuleOrSpreadsToSimilarRows()
     {
         var company = Company();

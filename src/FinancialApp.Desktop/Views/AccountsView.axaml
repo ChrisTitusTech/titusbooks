@@ -1,13 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FinancialApp.Desktop.ViewModels"
-             xmlns:api="using:FinancialApp.Core.Api"
              x:Class="FinancialApp.Desktop.Views.AccountsView"
              x:DataType="vm:MainWindowViewModel">
     <Grid RowDefinitions="Auto,Auto,*"
-          RowSpacing="10">
+          RowSpacing="6">
         <Grid ColumnDefinitions="*,160,190,Auto"
-              ColumnSpacing="10">
+              ColumnSpacing="8">
             <StackPanel Spacing="4">
                 <TextBlock Text="Account name"
                            FontSize="12"
@@ -43,10 +42,8 @@
 
         <Grid Grid.Row="1"
               ColumnDefinitions="*,Auto,Auto,Auto"
-              ColumnSpacing="10">
-            <TextBlock Text="Select an account below to rename or deactivate it."
-                       VerticalAlignment="Center"
-                       Foreground="#64748B"/>
+              ColumnSpacing="8">
+            <TextBox Text="{Binding ChartSearch}" PlaceholderText="Search accounts, types or subtypes"/>
             <Button Grid.Column="1"
                     Command="{Binding SeedDefaultAccountsCommand}"
                     Content="Add default accounts"
@@ -56,6 +53,8 @@
             <Button Grid.Column="2"
                     MinWidth="90"
                     Command="{Binding RenameSelectedAccountCommand}"
+                    IsEnabled="{Binding SelectedChartRow.IsAccount, FallbackValue=False}"
+                    ToolTip.Tip="Select an account and enter its new name above."
                     Content="Rename"
                     Background="White"
                     Foreground="#0F172A"
@@ -63,68 +62,53 @@
             <Button Grid.Column="3"
                     MinWidth="100"
                     Command="{Binding DeactivateSelectedAccountCommand}"
+                    IsEnabled="{Binding SelectedChartRow.Active, FallbackValue=False}"
                     Content="Deactivate"
                     Background="White"
                     Foreground="#0F172A"
                     BorderBrush="#C5D1DD"/>
         </Grid>
 
-        <Grid Grid.Row="2"
-              RowDefinitions="31,*">
-            <Border Background="#E5EDF3"
-                    BorderBrush="#CBD5E1"
-                    BorderThickness="1">
-                <Grid Margin="12,0"
-                      ColumnDefinitions="2*,130,170,100"
-                      ColumnSpacing="14">
-                    <TextBlock Text="Account"
-                               VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Foreground="#334155"/>
-                    <TextBlock Grid.Column="1"
-                               Text="Type"
-                               VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Foreground="#334155"/>
-                    <TextBlock Grid.Column="2"
-                               Text="Subtype"
-                               VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Foreground="#334155"/>
-                    <TextBlock Grid.Column="3"
-                               Text="Status"
-                               VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Foreground="#334155"/>
+        <Grid Grid.Row="2" RowDefinitions="26,*">
+            <Border Background="#E5EDF3" BorderBrush="#CBD5E1" BorderThickness="1">
+                <Grid Margin="14,0" ColumnDefinitions="3*,2*,78" ColumnSpacing="10">
+                    <TextBlock Text="Account" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="1" Text="Subtype" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    <TextBlock Grid.Column="2" Text="Status" VerticalAlignment="Center" FontWeight="SemiBold"/>
                 </Grid>
             </Border>
-
-            <ListBox Grid.Row="1"
-                     Background="White"
-                     Foreground="#111827"
-                     BorderBrush="#CBD5E1"
-                     ItemsSource="{Binding Accounts}"
-                     SelectedItem="{Binding SelectedAccount}">
+            <ListBox Grid.Row="1" Background="White" BorderBrush="#CBD5E1" BorderThickness="1,0,1,1"
+                     ItemsSource="{Binding ChartRows}" SelectedItem="{Binding SelectedChartRow, Mode=TwoWay}">
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem" x:DataType="vm:ChartRow">
+                        <Setter Property="MinHeight" Value="24"/>
+                        <Setter Property="IsEnabled" Value="{Binding IsAccount}"/>
+                        <Setter Property="Focusable" Value="{Binding IsAccount}"/>
+                    </Style>
+                </ListBox.Styles>
                 <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="api:AccountSummary">
-                        <Grid Margin="12,4"
-                              ColumnDefinitions="2*,130,170,100"
-                              ColumnSpacing="14">
-                            <TextBlock Text="{Binding Name}"
-                                       FontWeight="SemiBold"
-                                       Foreground="#111827"/>
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding AccountType}"
-                                       Foreground="#334155"/>
-                            <TextBlock Grid.Column="2"
-                                       Text="{Binding AccountSubtype}"
-                                       Foreground="#475569"/>
-                            <TextBlock Grid.Column="3" IsVisible="{Binding IsActive}" Text="Active" Foreground="#087868"/>
-                            <TextBlock Grid.Column="3" IsVisible="{Binding !IsActive}" Text="Inactive" Foreground="#64748B"/>
+                    <DataTemplate x:DataType="vm:ChartRow">
+                        <Grid>
+                            <Border IsVisible="{Binding !IsAccount}" Background="#E8F3F1" Padding="9,4">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#075D53"/>
+                                    <TextBlock Text="{Binding Count}" Foreground="#426E6B" FontSize="12" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <Grid IsVisible="{Binding IsAccount}" Margin="14,0" ColumnDefinitions="3*,2*,78"
+                                  ColumnSpacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Subtype}" ToolTip.Tip="{Binding Subtype}"
+                                           Foreground="#475569" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" IsVisible="{Binding Active}" Text="Active" Foreground="#087868"/>
+                                <TextBlock Grid.Column="2" IsVisible="{Binding !Active}" Text="Inactive" Foreground="#64748B"/>
+                            </Grid>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            <TextBlock Grid.Row="1" IsVisible="{Binding ChartEmpty}" Text="No accounts to show"
+                       Margin="8,24" HorizontalAlignment="Center" Foreground="#475569"/>
         </Grid>
     </Grid>
 </UserControl>

@@ -320,7 +320,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         ResetImportPreview();
         DefaultImportCurrency = SelectedOrganization?.BaseCurrency ?? "USD";
         ReconciliationStatementEndBalance = string.Empty;
-        SelectedAccount = null;
+        ChartSearch = "";
+        ChartRows = [];
+        SelectedChartRow = null;
         SelectedFromAccount = null;
         SelectedToAccount = null;
         SelectedRegisterAccount = null;
