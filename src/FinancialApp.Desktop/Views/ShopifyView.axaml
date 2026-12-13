@@ -15,14 +15,15 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         </Style>
     </UserControl.Styles>
-    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" IsEnabled="{Binding !Busy}">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8" IsEnabled="{Binding !Busy}">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
             <TextBlock Classes="section" Text="Shopify payouts"/>
             <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center" Text="{Binding Connection}"/>
             <Button Grid.Column="2" Content="Refresh setup" Command="{Binding RefreshCommand}" IsVisible="{Binding !ShowingResults}"/>
         </Grid>
         <ProgressBar Grid.Row="1" Height="3" IsVisible="{Binding Busy}" IsIndeterminate="True"/>
-        <ScrollViewer Grid.Row="2" IsVisible="{Binding !ShowingResults}">
+        <TextBlock Grid.Row="2" Text="{Binding Message}" Foreground="#92400E" IsVisible="{Binding !ShowingResults}"/>
+        <ScrollViewer Grid.Row="3" IsVisible="{Binding !ShowingResults}">
             <StackPanel Spacing="10">
                 <TextBlock Classes="hint" Text="For one USD store that receives Shopify Payments in Shopify Balance. If payouts go directly to your bank, skip this workflow."/>
                 <Border Classes="panel" IsVisible="{Binding NeedsSetup}">
@@ -32,7 +33,6 @@
                         <Button Classes="primary" Content="Create missing accounts" Command="{Binding SetupCommand}"/>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="{Binding Message}" Foreground="#92400E" IsVisible="{Binding !!Message.Length}"/>
                 <Border Classes="panel" IsVisible="{Binding Ready}">
                     <StackPanel Spacing="10">
                         <TextBlock Classes="section" Text="Choose payout dates"/>
@@ -97,14 +97,14 @@
                 </Expander>
             </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="10" IsVisible="{Binding ShowingResults}">
+        <Grid x:Name="ResultsPanel" Grid.Row="3" RowDefinitions="Auto,*,Auto" RowSpacing="10" IsVisible="{Binding ShowingResults}">
             <Border Background="#E9F4F3" Padding="14,10" CornerRadius="6">
                 <StackPanel Spacing="6">
                     <TextBlock Classes="section" Text="{Binding ResultTitle}"/>
                     <TextBlock Text="{Binding Message}" Foreground="#134E4A"/>
                 </StackPanel>
             </Border>
-            <ScrollViewer Grid.Row="1">
+            <ScrollViewer x:Name="ResultRows" Grid.Row="1">
                 <StackPanel Spacing="6">
                     <Border Background="#FFF4DE" Padding="12" CornerRadius="6" IsVisible="{Binding !!Warnings.Length}">
                         <StackPanel Spacing="4">
