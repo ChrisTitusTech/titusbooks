@@ -51,6 +51,7 @@ public sealed class ImportPostingService
         var sources = new Dictionary<Guid, Account>();
         var entries = new List<JournalEntry>(transactions.Count);
         Account? merchantFeeAccount = null;
+        Account? bankFeeAccount = null;
         foreach (var transaction in transactions)
         {
             if (sourceAccountId.HasValue && transaction.SourceAccountId is Guid savedId && sourceAccountId != savedId)
@@ -92,17 +93,26 @@ public sealed class ImportPostingService
             EnsureActive(categoryAccount);
             EnsureCurrency(transaction, sourceAccount);
             EnsureCurrency(transaction, categoryAccount);
-            if (IsPayPalSaleWithFee(transaction) || (IsAtmWithdrawalWithFee(transaction) && IsCash(categoryAccount)))
+            Account? feeAccount = null;
+            if (IsAtmWithdrawalWithFee(transaction) && IsCash(categoryAccount))
+            {
+                bankFeeAccount ??= await ResolveFeeAccountAsync(organizationId, DefaultChartOfAccounts.BankFees, cancellationToken);
+                feeAccount = bankFeeAccount;
+            }
+            else if (IsPayPalSaleWithFee(transaction))
             {
                 merchantFeeAccount ??= merchantFeeAccountId is Guid feeId
                     ? await GetRequiredAccountAsync(organizationId, feeId, cancellationToken)
-                    : await ResolveMerchantFeesAsync(organizationId, cancellationToken);
-                EnsureActive(merchantFeeAccount);
-                EnsureCurrency(transaction, merchantFeeAccount);
-                if (merchantFeeAccount.AccountType != AccountType.Expense)
+                    : await ResolveFeeAccountAsync(organizationId, DefaultChartOfAccounts.MerchantFees, cancellationToken);
+                feeAccount = merchantFeeAccount;
+            }
+            if (feeAccount != null)
+            {
+                EnsureActive(feeAccount);
+                EnsureCurrency(transaction, feeAccount);
+                if (feeAccount.AccountType != AccountType.Expense)
                 {
-                    throw new ImportPostingException(
-                        "Merchant fee account must be an expense account.");
+                    throw new ImportPostingException("Fee account must be an expense account.");
                 }
             }
 
@@ -110,7 +120,7 @@ public sealed class ImportPostingService
                 transaction,
                 sourceAccount,
                 categoryAccount,
-                merchantFeeAccount));
+                feeAccount));
         }
 
         var expectedCategoryAccountIds = transactions.ToDictionary(
@@ -130,7 +140,7 @@ public sealed class ImportPostingService
         ImportedTransaction transaction,
         Account sourceAccount,
         Account categoryAccount,
-        Account? merchantFeeAccount)
+        Account? feeAccount)
     {
         if (sourceAccount.Id == categoryAccount.Id)
         {
@@ -163,12 +173,12 @@ public sealed class ImportPostingService
                 // The entire personal withdrawal, including its fee, reduces equity.
                 lines = Lines(categoryAccount.Id, sourceAccount.Id, amount, memo);
             }
-            else if (IsCash(categoryAccount) && merchantFeeAccount != null)
+            else if (IsCash(categoryAccount) && feeAccount != null)
             {
                 lines =
                 [
                     new JournalLineDraft { AccountId = categoryAccount.Id, Debit = -gross, Memo = memo },
-                    new JournalLineDraft { AccountId = merchantFeeAccount.Id, Debit = transaction.FeeAmount!.Value, Memo = memo },
+                    new JournalLineDraft { AccountId = feeAccount.Id, Debit = transaction.FeeAmount!.Value, Memo = memo },
                     new JournalLineDraft { AccountId = sourceAccount.Id, Credit = amount, Memo = memo }
                 ];
             }
@@ -181,7 +191,7 @@ public sealed class ImportPostingService
         {
             if (sourceAccount.AccountType != AccountType.Asset
                 || categoryAccount.AccountType != AccountType.Income
-                || merchantFeeAccount is null)
+                || feeAccount is null)
             {
                 throw new ImportPostingException(
                     "PayPal sales require an asset posting account, income category, and merchant fee expense account.");
@@ -206,7 +216,7 @@ public sealed class ImportPostingService
                 },
                 new JournalLineDraft
                 {
-                    AccountId = merchantFeeAccount.Id,
+                    AccountId = feeAccount.Id,
                     Debit = fee,
                     Memo = memo
                 },
@@ -289,16 +299,16 @@ public sealed class ImportPostingService
         ];
     }
 
-    private async Task<Account> ResolveMerchantFeesAsync(Guid organizationId, CancellationToken cancellationToken)
+    private async Task<Account> ResolveFeeAccountAsync(Guid organizationId, string name, CancellationToken cancellationToken)
     {
         var accounts = await accountRepository.ListByOrganizationAsync(organizationId, cancellationToken);
         var matches = accounts.Where(account => account.IsActive && account.AccountType == AccountType.Expense
-            && string.Equals(account.Name, DefaultChartOfAccounts.MerchantFees, StringComparison.OrdinalIgnoreCase))
+            && string.Equals(account.Name, name, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (matches.Count != 1)
         {
             throw new ImportPostingException(
-                "In Accounts, make sure this company has exactly one active expense account named Merchant Fees, then retry.");
+                $"In Accounts, make sure this company has exactly one active expense account named {name}, then retry.");
         }
 
         return matches[0];

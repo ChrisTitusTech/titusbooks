@@ -10,6 +10,7 @@ public sealed class ImportPostingServiceTests
     private readonly Guid cashAccountId = Guid.NewGuid();
     private readonly Guid expenseAccountId = Guid.NewGuid();
     private readonly Guid incomeAccountId = Guid.NewGuid();
+    private readonly Guid bankFeeAccountId = Guid.NewGuid();
     private readonly Guid merchantFeeAccountId = Guid.NewGuid();
 
     [Fact]
@@ -203,8 +204,42 @@ public sealed class ImportPostingServiceTests
         var entry = Assert.Single(repository.Entries);
         Assert.True(entry.IsBalanced);
         Assert.Contains(entry.Lines, l => l.AccountId == cashAccountId && l.Debit == 40);
-        Assert.Contains(entry.Lines, l => l.AccountId == merchantFeeAccountId && l.Debit == 3);
+        Assert.Contains(entry.Lines, l => l.AccountId == bankFeeAccountId && l.Debit == 3);
         Assert.Contains(entry.Lines, l => l.AccountId == checkingAccountId && l.Credit == 43);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaleAndWithdrawalUseSeparateFeesInEitherOrder(bool saleFirst)
+    {
+        var sale = Transaction(98, incomeAccountId) with
+        {
+            Kind = ImportedTransactionKind.Payment, GrossAmount = 100, FeeAmount = 2, NetAmount = 98
+        };
+        var atm = Atm(cashAccountId);
+        var repository = new InMemoryPostingRepository(saleFirst ? [sale, atm] : [atm, sale]);
+        await CreateService(repository).PostAsync(organizationId, checkingAccountId, [sale.Id, atm.Id], merchantFeeAccountId);
+        Assert.All(repository.Entries, e => Assert.True(e.IsBalanced));
+        var lines = repository.Entries.SelectMany(e => e.Lines).ToList();
+        Assert.Equal(2, Assert.Single(lines, l => l.AccountId == merchantFeeAccountId).Debit);
+        Assert.Equal(3, Assert.Single(lines, l => l.AccountId == bankFeeAccountId).Debit);
+    }
+
+    [Fact]
+    public async Task MissingBankFeesNeverFallsBackToMerchantFees()
+    {
+        var atm = Atm(cashAccountId);
+        var repository = new InMemoryPostingRepository([atm]);
+        var accounts = new InMemoryAccountRepository([
+            Account(checkingAccountId, "PayPal", AccountType.Asset),
+            Account(cashAccountId, "Cash", AccountType.Asset),
+            Account(merchantFeeAccountId, "Merchant Fees", AccountType.Expense)
+        ]);
+        var error = await Assert.ThrowsAsync<ImportPostingException>(() =>
+            new ImportPostingService(accounts, repository).PostAsync(organizationId, null, [atm.Id]));
+        Assert.Contains("Bank Fees", error.Message);
+        Assert.Equal(0, repository.Writes);
     }
 
     private ImportedTransaction Atm(Guid category) => Transaction(-43, category) with
@@ -239,13 +274,13 @@ public sealed class ImportPostingServiceTests
         var accounts = new InMemoryAccountRepository([
             Account(checkingAccountId, "PayPal", AccountType.Asset), draw,
             Account(cashAccountId, "Petty cash", AccountType.Asset) with { AccountSubtype = "Cash" },
-            Account(merchantFeeAccountId, "Merchant Fees", AccountType.Expense)
+            Account(bankFeeAccountId, "Bank Fees", AccountType.Expense)
         ]);
         await new ImportPostingService(accounts, repository).PostAsync(organizationId, null, [business.Id, personal.Id]);
         Assert.Equal(2, repository.Entries.Count);
         Assert.All(repository.Entries, entry => Assert.True(entry.IsBalanced));
         var lines = repository.Entries.SelectMany(entry => entry.Lines).ToList();
-        Assert.Equal(3, Assert.Single(lines, l => l.AccountId == merchantFeeAccountId).Debit);
+        Assert.Equal(3, Assert.Single(lines, l => l.AccountId == bankFeeAccountId).Debit);
         Assert.Equal(43, Assert.Single(lines, l => l.AccountId == draw.Id).Debit);
         Assert.Equal(40, Assert.Single(lines, l => l.AccountId == cashAccountId).Debit);
     }
@@ -289,6 +324,7 @@ public sealed class ImportPostingServiceTests
             Account(checkingAccountId, "Checking", AccountType.Asset),
             Account(expenseAccountId, "Office Supplies", AccountType.Expense),
             Account(incomeAccountId, "Consulting Income", AccountType.Income),
+            Account(bankFeeAccountId, "Bank Fees", AccountType.Expense),
             Account(merchantFeeAccountId, "Merchant Fees", AccountType.Expense)
         ]);
         return new ImportPostingService(accounts, postingRepository);

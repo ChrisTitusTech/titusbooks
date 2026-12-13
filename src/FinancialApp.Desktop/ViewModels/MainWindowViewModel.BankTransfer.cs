@@ -21,9 +21,14 @@ public sealed partial class MainWindowViewModel
     private void RefreshImportCategories()
     {
         var selectedId = SelectedImportCategory?.Id;
-        ImportCategories = [new ChartRow(BankTransferChoice.Name, BankTransferChoice), .. GroupAccounts(ActiveAccounts)];
+        var categories = ActiveAccounts.Where(a => a.AccountType != "Asset" ||
+            (!IsTransferAccount(a.Name) && !IsTransferAccount(a.AccountSubtype)));
+        ImportCategories = [new ChartRow(BankTransferChoice.Name, BankTransferChoice), .. GroupAccounts(categories)];
         SelectedImportCategory = ImportCategories.FirstOrDefault(row => row.Account?.Id == selectedId)?.Account;
     }
+
+    private static bool IsTransferAccount(string? value) =>
+        value?.Trim().ToUpperInvariant() is "CHECKING" or "PAYPAL" or "PAYPAL BALANCE";
 
     public bool IsBankTransfer => SelectedImportCategory == BankTransferChoice;
 

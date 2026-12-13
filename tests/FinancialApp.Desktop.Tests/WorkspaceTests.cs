@@ -51,13 +51,15 @@ public sealed class WorkspaceTests
         var supplies = rent with { Id = Guid.NewGuid(), Name = "advertising" };
         var checking = rent with { Id = Guid.NewGuid(), Name = "Checking", AccountType = "Asset" };
         var card = rent with { Id = Guid.NewGuid(), Name = "Card", AccountType = "Liability", IsActive = false };
-        var accounts = new[] { rent, card, checking, supplies };
+        var cash = checking with { Id = Guid.NewGuid(), Name = "Cash", AccountSubtype = "Cash" };
+        var wallet = checking with { Id = Guid.NewGuid(), Name = "Wallet", AccountSubtype = "PayPal" };
+        var accounts = new[] { rent, card, checking, supplies, cash, wallet };
         using var client = Client(path => path.EndsWith("/accounts") ? Json(accounts) : Json(Array.Empty<AccountSummary>()));
         var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
             { SelectedOrganization = company };
         await model.LoadAccountsAsync();
         model.ChartSearch = "Checking";
-        Assert.Equal(["Bank transfer", "Assets", "Checking", "Expenses", "advertising", "Rent"],
+        Assert.Equal(["Bank transfer", "Assets", "Cash", "Expenses", "advertising", "Rent"],
             model.ImportCategories.Select(row => row.Name));
         Assert.Equal([1, 2], model.ImportCategories.Where(row => !row.IsAccount).Select(row => row.Count));
         model.SelectedCategoryRow = model.ImportCategories.First();
@@ -139,6 +141,7 @@ public sealed class WorkspaceTests
         await model.LoadImportedTransactionsAsync();
         model.ImportedTransactions[0].IsSelected = true;
         model.SelectedCategoryRow = model.ImportCategories.Single(a => a.Name == "Bank transfer");
+        Assert.DoesNotContain(model.ImportCategories, row => row.Account == wallet || row.Account == checking);
         Assert.Equal(wallet, Assert.Single(model.TransferAccounts));
         await model.CreateRuleFromSelectedImportAsync();
         await model.CategorizeSelectedImportsAsync();

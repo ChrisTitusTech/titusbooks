@@ -323,6 +323,7 @@ internal sealed class InMemoryRepositories :
             .Where(transaction =>
                 transaction.OrganizationId == organizationId
                 && distinctIds.Contains(transaction.Id)
+                && transaction.SourceAccountId != categoryAccountId
                 && transaction.Status is ImportedTransactionStatus.Pending
                     or ImportedTransactionStatus.Categorized)
             .ToList();

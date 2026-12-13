@@ -293,6 +293,7 @@ public sealed partial class PostgresImportRepository : IImportRepository
                 updated_at = now()
             WHERE organization_id = @OrganizationId
               AND id = ANY(@TransactionIds)
+              AND source_account_id IS DISTINCT FROM @CategoryAccountId
               AND transfer_peer_id IS NULL
               AND status IN ('pending', 'categorized')
             """;

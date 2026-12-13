@@ -21,7 +21,7 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 
 - Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.
 - Overview shows year-to-date totals and up to five recent lines for the selected account. The toolbar shows the company currency.
-- Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. PayPal sale and business ATM fees post automatically to the active Merchant Fees expense account. If that account is missing or inactive, restore it in Accounts before retrying.
+- Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. PayPal sales fees post to Merchant Fees and business ATM fees post to Bank Fees. Both are expense accounts. Use Accounts > Add default accounts to add missing defaults.
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
 
@@ -49,11 +49,11 @@ Open **Imports > Rules** to search by name, condition or category and filter act
 
 ### PayPal ATM withdrawals
 
-In **Review inbox**, choose **Cash** (Asset) for business cash. Posting moves the cash received into Cash and records the fee in Merchant Fees. Choose **Owner's Draw** (Equity) for a personal withdrawal. Posting assigns the full amount including the fee to the draw, with no business expense. The account name or subtype must match the chosen role. If the row is already categorized, change its category in **Ready to post** before posting it once.
+In **Review inbox**, choose **Cash** (Asset) for business cash. Posting moves the cash received into Cash and records the fee in Bank Fees. Choose **Owner's Draw** (Equity) for a personal withdrawal. Posting assigns the full amount including the fee to the draw, with no business expense. The account name or subtype must match the chosen role. If the row is already categorized, change its category in **Ready to post** before posting it once.
 
 ### Bank transfer category
 
-In **Imports > Review inbox**, use **Bank transfer** for money moving between your own asset accounts. This action does not create an income or expense account, apply to similar rows, or post automatically.
+Checking and PayPal remain available as posting accounts and transfer destinations. They are hidden from the ordinary category list. In **Imports > Review inbox**, use **Bank transfer** for money moving between your own asset accounts. This action does not create an income or expense account, apply to similar rows, or post automatically.
 
 - If both sides are pending, verify the amounts and dates, check both rows, choose **Bank transfer**, then **Match transfer**. The accounts must differ, the currency must match, and the amounts must be opposite within five days. One row moves to **Ready to post** and the other becomes a duplicate.
 - If only one side was imported, check it, choose **Bank transfer**, select **Other account**, then **Set transfer**. For a Checking withdrawal funding PayPal, choose **PayPal Balance**. For the PayPal deposit, choose **Checking**.

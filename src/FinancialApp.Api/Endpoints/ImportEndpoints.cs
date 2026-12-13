@@ -201,7 +201,7 @@ public static class ImportEndpoints
             if (categorized == 0)
             {
                 return Results.BadRequest(EndpointGuards.Error(
-                    "Select pending or categorized rows. Undo matched transfers before recategorizing."));
+                    "Choose a category different from the posting account. Select pending or categorized rows and undo matched transfers before recategorizing."));
             }
 
             return Results.Ok(new CategorizeImportedTransactionsResult(categorized));

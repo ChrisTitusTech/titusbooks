@@ -251,10 +251,16 @@ public sealed class ImportEndpointTests
         var pending = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
             $"/organizations/{organizationId}/imports/transactions?status=pending");
 
+        var sameAccount = await client.PostAsJsonAsync(
+            $"/organizations/{organizationId}/imports/transactions/categorize",
+            new CategorizeImportedTransactionsRequest([pending![0].Id], checking.Id));
+        Assert.Equal(HttpStatusCode.BadRequest, sameAccount.StatusCode);
+        Assert.Contains("posting account", await sameAccount.Content.ReadAsStringAsync());
+
         var categorizeResponse = await client.PostAsJsonAsync(
             $"/organizations/{organizationId}/imports/transactions/categorize",
             new CategorizeImportedTransactionsRequest(
-                [pending![0].Id, pending[1].Id],
+                [pending[0].Id, pending[1].Id],
                 category.Id));
         var categorized = await client.GetFromJsonAsync<List<ImportedTransactionResponse>>(
             $"/organizations/{organizationId}/imports/transactions?status=categorized");
