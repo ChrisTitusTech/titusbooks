@@ -17,7 +17,7 @@
         <TextBlock Grid.Row="2" TextWrapping="Wrap" Foreground="#475569"
                    Text="Preview paid Shopify Payments payouts deposited into Shopify Balance. Record manual deposits to Checking as bank transfers. Use the Balance statement only to check matches."/>
         <StackPanel Grid.Row="3">
-            <CheckBox Content="I verified that our store remits unassigned direct web order tax" IsChecked="{Binding WebTaxConfirmed}"/>
+            <CheckBox Content="I verified that our store remits unassigned direct web and Buy Button tax" IsChecked="{Binding WebTaxConfirmed}"/>
         <WrapPanel>
             <Button Margin="0,0,8,4" Content="Check order taxes" Command="{Binding OrdersCommand}"/>
             <Button Margin="0,0,8,4" Content="Set up accounts" IsVisible="{Binding NeedsSetup}" Command="{Binding SetupCommand}"/>

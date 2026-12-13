@@ -11,6 +11,7 @@ public sealed class ShopifyImportService(IShopifyReader reader, IImportRepositor
 {
     private static readonly (string Name, AccountType Type)[] Required =
     [
+        (ShopifyPayout.DisputeAccount, AccountType.Asset), (ShopifyPayout.MarketplaceAccount, AccountType.Liability),
         (ShopifyPayout.Balance, AccountType.Asset), (ShopifyPayout.Income, AccountType.Income),
         (DefaultChartOfAccounts.MerchantFees, AccountType.Expense), (ShopifyPayout.Payable, AccountType.Liability)
     ];
@@ -106,6 +107,8 @@ public sealed class ShopifyImportService(IShopifyReader reader, IImportRepositor
             details.Add($"{payout.Date:yyyy-MM-dd}   {row.Description}   net {payout.Net:N2}");
         }
         var items = payouts.SelectMany(p => p.Items).ToList();
+        if (items.Any(i => i.Disputes != 0 || i.Marketplace != 0))
+            details.Insert(0, $"Net movements in Balance · disputes {items.Sum(i => i.Disputes):N2} · marketplace {items.Sum(i => i.Marketplace):N2}");
         foreach (var region in items.GroupBy(i => i.Region).Where(g => g.Any(i => i.Tax != 0 || i.ChannelTax != 0)))
             details.Add($"{region.Key}   merchant tax {region.Sum(i => i.Tax):N2}   channel tax {region.Sum(i => i.ChannelTax):N2}");
         var key = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(

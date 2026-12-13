@@ -59,6 +59,44 @@ public sealed class ShopifyTests
         Assert.Contains(summary.Regions, line => line.Contains("US-CA"));
     }
 
+    [Fact]
+    public async Task Clearing_KeepsDisputesAndDelayedWithholdingOutOfSalesAndPayable()
+    {
+        var repo = new InMemoryRepositories();
+        await using var factory = CreateFactory(repo);
+        using var http = factory.CreateClient();
+        var id = await CreateOrganizationAsync(http);
+        var api = new TitusBooksApiClient(http);
+        await api.ShopifySummaryAsync(id, Range, true);
+        const string settlements = """
+            Payout ID,Date,Currency,Status,Net,Reference,Region,Sales,Tax,Channel Tax,Fees,Disputes,Marketplace,Movement
+            111,2026-03-01,USD,Paid,87,A,US-FL,100,0,8,1,0,8,CHARGE
+            111,2026-03-01,USD,Paid,87,B,US-FL,0,0,0,0,-20,0,CHARGEBACK_HOLD
+            112,2026-03-02,USD,Paid,12,C,US-FL,0,0,0,0,20,0,CHARGEBACK_HOLD_RELEASE
+            112,2026-03-02,USD,Paid,12,D,US-FL,0,0,0,0,0,-8,TAX_ADJUSTMENT_DEBIT
+            """;
+        var request = Range with { Csv = settlements };
+        var preview = await api.ShopifyPayoutsAsync(id, request);
+        Assert.Equal(99m, preview.Net);
+        Assert.Equal(100m, preview.Sales);
+        Assert.Equal(8m, preview.ChannelTax);
+        Assert.Equal(0m, preview.Tax);
+        await api.ShopifyPayoutsAsync(id, request with { PreviewKey = preview.Key });
+        var ids = (await repo.ListTransactionsAsync(id)).Select(t => t.Id).ToArray();
+        (await http.PostAsJsonAsync($"/organizations/{id}/imports/transactions/post",
+            new PostImportedTransactionsRequest(ids, null))).EnsureSuccessStatusCode();
+        var lines = await repo.ReadAsync(id, null, null, null, null, default);
+        Assert.All(lines.GroupBy(l => l.EntryId), entry => Assert.Equal(0m, entry.Sum(l => l.Debit - l.Credit)));
+        Assert.DoesNotContain(lines, l => l.AccountName == ShopifyPayout.Payable);
+        Assert.Equal(100m, lines.Single(l => l.AccountName == ShopifyPayout.Income).Credit);
+        foreach (var name in new[] { ShopifyPayout.DisputeAccount, ShopifyPayout.MarketplaceAccount })
+        {
+            var pair = lines.Where(l => l.AccountName == name).ToList();
+            Assert.Equal(2, pair.Count);
+            Assert.Equal(0m, pair.Sum(l => l.Debit - l.Credit));
+        }
+    }
+
     [Theory]
     [InlineData("92.20", "92.21")]
     [InlineData("USD", "EUR")]

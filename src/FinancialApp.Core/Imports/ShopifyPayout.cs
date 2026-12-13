@@ -4,15 +4,19 @@ using FinancialApp.Core.Accounting;
 namespace FinancialApp.Core.Imports;
 
 // Sales and refunds exclude tax. Refunds and returned tax carry a negative sign.
-// Channel tax is informational: it never enters the merchant's payable or payout.
+// ChannelTax is informational. Marketplace carries any channel funds actually received or withheld.
+// Disputes and Marketplace are signed from the perspective of Shopify Balance.
 public sealed record ShopifyComponent(string Reference, string Region, decimal Sales, decimal Tax,
-    decimal ChannelTax, decimal Fees, string? Order = null);
+    decimal ChannelTax, decimal Fees, string? Order = null, decimal Disputes = 0, decimal Marketplace = 0,
+    string? Movement = null);
 
 public sealed record ShopifyPayout(string Id, DateOnly Date, decimal Net, ShopifyComponent[] Items)
 {
     public const string Source = "Shopify Payments";
     public const string Balance = "Shopify Balance";
     public const string Payable = "Sales Tax Payable";
+    public const string DisputeAccount = "Shopify Disputes";
+    public const string MarketplaceAccount = "Shopify Marketplace Clearing";
     public const string Income = "Sales Income";
 
     public void Validate()
@@ -22,9 +26,10 @@ public sealed record ShopifyPayout(string Id, DateOnly Date, decimal Net, Shopif
             Items.Any(i => i == null || string.IsNullOrWhiteSpace(i.Reference) ||
                 string.IsNullOrWhiteSpace(i.Region) || i.Region.Length > 32 ||
                 !Money.FitsLedger(i.Sales) || !Money.FitsLedger(i.Fees) ||
+                !Money.FitsLedger(i.Disputes) || !Money.FitsLedger(i.Marketplace) ||
                 !Money.FitsLedger(i.Tax) || !Money.FitsLedger(i.ChannelTax)) ||
             Items.DistinctBy(i => i.Reference).Count() != Items.Length ||
-            Items.Sum(i => i.Sales + i.Tax - i.Fees) != Net)
+            Items.Sum(i => i.Sales + i.Tax + i.Disputes + i.Marketplace - i.Fees) != Net)
             throw new ImportPostingException($"Check Shopify payout {Id}. Verify unique references, tax, fees and net to the cent.");
     }
 
@@ -72,6 +77,17 @@ public sealed record ShopifyPayout(string Id, DateOnly Date, decimal Net, Shopif
         Add(sales, -Items.Sum(i => Math.Max(0, i.Sales)), "Shopify sales");
         Add(sales, -Items.Sum(i => Math.Min(0, i.Sales)), "Shopify refunds");
         Add(fees, Items.Sum(i => i.Fees), "Shopify processing fees");
+        // Preserve both legs even when a hold and release offset within a payout.
+        void Clearing(string name, AccountType type, Func<ShopifyComponent, decimal> movement)
+        {
+            var amounts = Items.Select(movement).Where(v => v != 0).ToArray();
+            if (amounts.Length == 0) return;
+            var account = Require(accounts, name, type);
+            Add(account, -amounts.Where(v => v < 0).Sum(), name);
+            Add(account, -amounts.Where(v => v > 0).Sum(), name);
+        }
+        Clearing(DisputeAccount, AccountType.Asset, i => i.Disputes);
+        Clearing(MarketplaceAccount, AccountType.Liability, i => i.Marketplace);
         foreach (var region in Items.GroupBy(i => i.Region))
             Add(tax, -region.Sum(i => i.Tax), $"Shopify sales tax {region.Key}");
 

@@ -43,7 +43,9 @@ public static class ShopifyCsv
                     r["Currency"] != "USD" || r["Status"].ToUpperInvariant() != "PAID"))
                 throw new ImportPostingException("Each payout requires one paid date, one net amount and USD.");
             var items = group.Select(r => new ShopifyComponent(r["Reference"], r["Region"].ToUpperInvariant(),
-                Amount(r["Sales"]), Amount(r["Tax"]), Amount(r["Channel Tax"]), Amount(r["Fees"]))).ToArray();
+                Amount(r["Sales"]), Amount(r["Tax"]), Amount(r["Channel Tax"]), Amount(r["Fees"]),
+                r.GetValueOrDefault("Order"), Amount(r.GetValueOrDefault("Disputes", "0")),
+                Amount(r.GetValueOrDefault("Marketplace", "0")), r.GetValueOrDefault("Movement"))).ToArray();
             var payout = new ShopifyPayout(group.Key, Date(first["Date"]), Amount(first["Net"]), items);
             payout.Validate();
             payouts.Add(payout);

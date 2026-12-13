@@ -74,7 +74,7 @@ public sealed partial class ShopifyViewModel(Guid company, TitusBooksApiClient a
         Connection = summary.Configured ? "API configured" : "CSV only";
         Balances = $"Posted tax payable at end   {summary.Payable:N2} USD     /     Imported tax payments   {summary.Paid:N2}     /     " +
             $"Checking transfers (incl. staged)   {summary.TransferCount} · {summary.Transfers:N2}";
-        Message = NeedsSetup ? "Set up the missing USD accounts for Shopify Balance, Sales Income, Merchant Fees and Sales Tax Payable." :
+        Message = NeedsSetup ? "Set up missing USD accounts for Shopify Balance, sales, fees, tax, disputes and marketplace clearing." :
             "Tax by payout date · channel tax is excluded from your liability. Match to Shopify tax reports before filing.";
         Details = summary.Regions;
         if (setup) await refreshWorkspace();

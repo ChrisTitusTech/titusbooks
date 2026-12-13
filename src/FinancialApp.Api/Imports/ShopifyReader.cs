@@ -83,7 +83,6 @@ public sealed class ShopifyReader(HttpClient http, IConfiguration configuration)
             """, $"payments_transfer_id:{id}", token);
         if (transactions.Count == 0 || transactions.Any(t => t.GetProperty("test").GetBoolean() ||
             t.GetProperty("associatedPayout").GetProperty("id").GetString()?.Split('/').Last() != id ||
-            t.GetProperty("type").GetString() is not ("CHARGE" or "REFUND") ||
             t.GetProperty("associatedOrder").ValueKind != JsonValueKind.Object))
             throw new ImportPostingException("Check adjustments, disputes or missing orders against the payout report.");
 
@@ -116,9 +115,35 @@ public sealed class ShopifyReader(HttpClient http, IConfiguration configuration)
                 throw new ImportPostingException("Order unavailable. Check historical order access.");
             var amount = Usd(t.GetProperty("amount"));
             var fee = Usd(t.GetProperty("fee"));
-            var sign = t.GetProperty("type").GetString() == "REFUND" ? -1 : 1;
-            if (amount * sign <= 0 || Usd(t.GetProperty("net")) != amount - fee)
-                throw new ImportPostingException("Unexpected payment direction or fee.");
+            var type = t.GetProperty("type").GetString();
+            if (Usd(t.GetProperty("net")) != amount - fee)
+                throw new ImportPostingException("Unexpected payment fee.");
+            var reference = t.GetProperty("id").GetString()!;
+            var region = Region(order);
+            var name = associated.GetProperty("name").GetString();
+            switch (type)
+            {
+                case "CHARGEBACK_HOLD" when amount < 0:
+                case "DISPUTE_WITHDRAWAL" when amount < 0:
+                case "CHARGEBACK_HOLD_RELEASE" when amount > 0:
+                case "DISPUTE_REVERSAL" when amount > 0:
+                    items.Add(new(reference, region, 0, 0, 0, fee, name, Disputes: amount, Movement: type));
+                    continue;
+                case "CHARGEBACK_FEE" when amount < 0:
+                case "CHARGEBACK_FEE_REFUND" when amount > 0:
+                    items.Add(new(reference, region, 0, 0, 0, fee - amount, name, Movement: type));
+                    continue;
+                case "SHOP_CASH_CREDIT" when amount > 0:
+                    items.Add(new(reference, region, amount, 0, 0, fee, name, Movement: type));
+                    continue;
+                case "CHARGE" when amount > 0:
+                case "REFUND" when amount < 0:
+                case "TAX_ADJUSTMENT_DEBIT" when amount < 0:
+                    break;
+                default:
+                    throw new ImportPostingException("Unsupported Shopify movement or sign. Check the settlement report.");
+            }
+            var sign = type == "REFUND" ? -1 : 1;
             var tax = 0m;
             var channel = 0m;
             foreach (var line in order.GetProperty("taxLines").EnumerateArray())
@@ -128,18 +153,26 @@ public sealed class ShopifyReader(HttpClient http, IConfiguration configuration)
                 switch (line.GetProperty("channelLiable").ValueKind)
                 {
                     case JsonValueKind.True: channel += value; break;
-                    case JsonValueKind.Null when webTaxConfirmed && order.GetProperty("sourceName").GetString() == "web":
+                    case JsonValueKind.Null when webTaxConfirmed && order.GetProperty("sourceName").GetString() is "web" or "88312":
                     case JsonValueKind.False: tax += value; break;
                     default: throw new ImportPostingException("Confirm who remitted this tax in Shopify.");
                 }
             }
-            // Tax-free split tenders contribute only the captured amount. Never prorate tax on partial captures.
-            if (tax + channel != ShopMoney(order, "totalTaxSet") ||
-                ((tax != 0 || channel != 0) && amount * sign != ShopMoney(order, "originalTotalPriceSet") - channel))
+            if (tax + channel != ShopMoney(order, "totalTaxSet"))
+                throw new ImportPostingException("Order tax differs from the tax lines.");
+            if (type == "TAX_ADJUSTMENT_DEBIT")
+            {
+                if (channel != -amount || tax != 0)
+                    throw new ImportPostingException("Verify the channel withholding against the order.");
+                items.Add(new(reference, region, 0, 0, 0, fee, name, Marketplace: amount, Movement: type));
+                continue;
+            }
+            // Channel withholding may settle separately, even in another payout.
+            var total = ShopMoney(order, "originalTotalPriceSet");
+            if ((tax != 0 || channel != 0) && amount * sign != total)
                 throw new ImportPostingException("Verify partial payments, refunds or marketplace withholding with settlement CSV.");
-            var region = Region(order);
-            items.Add(new(t.GetProperty("id").GetString()!, region, amount - tax * sign, tax * sign,
-                channel * sign, fee, associated.GetProperty("name").GetString()));
+            items.Add(new(reference, region, amount - (tax + channel) * sign, tax * sign,
+                channel * sign, fee, name, Marketplace: channel * sign, Movement: type));
         }
         return new(id, date, net, items.OrderBy(i => i.Reference, StringComparer.Ordinal).ToArray());
     }
