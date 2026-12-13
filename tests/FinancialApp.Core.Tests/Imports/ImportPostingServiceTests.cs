@@ -196,11 +196,7 @@ public sealed class ImportPostingServiceTests
     [Fact]
     public async Task AtmFeeIsAnExpenseAndOnlyCashReceivedIsTransferred()
     {
-        var withdrawal = Transaction(-43, cashAccountId) with
-        {
-            Kind = ImportedTransactionKind.Transfer, SourceType = "PayPal Debit Card Withdrawal to ATM",
-            GrossAmount = -40, FeeAmount = 3, NetAmount = -43
-        };
+        var withdrawal = Atm(cashAccountId);
         var repository = new InMemoryPostingRepository([withdrawal]);
         var service = CreateService(repository);
         await service.PostAsync(organizationId, checkingAccountId, [withdrawal.Id]);
@@ -209,6 +205,67 @@ public sealed class ImportPostingServiceTests
         Assert.Contains(entry.Lines, l => l.AccountId == cashAccountId && l.Debit == 40);
         Assert.Contains(entry.Lines, l => l.AccountId == merchantFeeAccountId && l.Debit == 3);
         Assert.Contains(entry.Lines, l => l.AccountId == checkingAccountId && l.Credit == 43);
+    }
+
+    private ImportedTransaction Atm(Guid category) => Transaction(-43, category) with
+    {
+        Source = "PayPal", SourceAccountId = checkingAccountId,
+        Kind = ImportedTransactionKind.Transfer, SourceType = "PayPal Debit Card Withdrawal to ATM",
+        GrossAmount = -40, FeeAmount = 3, NetAmount = -43
+    };
+
+    [Fact]
+    public async Task PersonalAtmWithdrawalIncludesFeeInDrawWithoutNeedingMerchantFees()
+    {
+        var draw = Account(Guid.NewGuid(), "Owner's Draw", AccountType.Equity);
+        var withdrawal = Atm(draw.Id);
+        var repository = new InMemoryPostingRepository([withdrawal]);
+        var accounts = new InMemoryAccountRepository([Account(checkingAccountId, "PayPal", AccountType.Asset), draw]);
+        await new ImportPostingService(accounts, repository).PostAsync(organizationId, null, [withdrawal.Id]);
+        var entry = Assert.Single(repository.Entries);
+        Assert.True(entry.IsBalanced);
+        Assert.Equal(2, entry.Lines.Count);
+        Assert.Contains(entry.Lines, l => l.AccountId == draw.Id && l.Debit == 43);
+        Assert.Contains(entry.Lines, l => l.AccountId == checkingAccountId && l.Credit == 43);
+    }
+
+    [Fact]
+    public async Task MixedAtmBatchOnlyExpensesTheBusinessFee()
+    {
+        var draw = Account(Guid.NewGuid(), "Personal withdrawals", AccountType.Equity) with { AccountSubtype = "Owner's Draw" };
+        var business = Atm(cashAccountId);
+        var personal = Atm(draw.Id);
+        var repository = new InMemoryPostingRepository([business, personal]);
+        var accounts = new InMemoryAccountRepository([
+            Account(checkingAccountId, "PayPal", AccountType.Asset), draw,
+            Account(cashAccountId, "Petty cash", AccountType.Asset) with { AccountSubtype = "Cash" },
+            Account(merchantFeeAccountId, "Merchant Fees", AccountType.Expense)
+        ]);
+        await new ImportPostingService(accounts, repository).PostAsync(organizationId, null, [business.Id, personal.Id]);
+        Assert.Equal(2, repository.Entries.Count);
+        Assert.All(repository.Entries, entry => Assert.True(entry.IsBalanced));
+        var lines = repository.Entries.SelectMany(entry => entry.Lines).ToList();
+        Assert.Equal(3, Assert.Single(lines, l => l.AccountId == merchantFeeAccountId).Debit);
+        Assert.Equal(43, Assert.Single(lines, l => l.AccountId == draw.Id).Debit);
+        Assert.Equal(40, Assert.Single(lines, l => l.AccountId == cashAccountId).Debit);
+    }
+
+    [Theory]
+    [InlineData("Owner's Draw", AccountType.Equity, -39)]
+    [InlineData("Owner's Equity", AccountType.Equity, -40)]
+    [InlineData("Owner's Draw", AccountType.Expense, -40)]
+    [InlineData("Equipment", AccountType.Asset, -40)]
+    public async Task InvalidAtmSplitOrCategoryLeavesWholeBatchUnposted(string name, AccountType type, int gross)
+    {
+        var target = Account(Guid.NewGuid(), name, type);
+        var withdrawal = Atm(target.Id) with { GrossAmount = gross };
+        var expense = Transaction(-10, expenseAccountId);
+        var repository = new InMemoryPostingRepository([expense, withdrawal]);
+        var accounts = new InMemoryAccountRepository([Account(checkingAccountId, "PayPal", AccountType.Asset),
+            Account(expenseAccountId, "Supplies", AccountType.Expense), target]);
+        await Assert.ThrowsAsync<ImportPostingException>(() => new ImportPostingService(accounts, repository)
+            .PostAsync(organizationId, checkingAccountId, [expense.Id, withdrawal.Id]));
+        Assert.Equal(0, repository.Writes);
     }
 
     [Fact]

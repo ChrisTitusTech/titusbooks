@@ -21,7 +21,7 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 
 - Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.
 - Overview shows year-to-date totals and up to five recent lines for the selected account. The toolbar shows the company currency.
-- Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. PayPal sale and ATM fees post automatically to the active Merchant Fees expense account. If that account is missing or inactive, restore it in Accounts before retrying.
+- Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. PayPal sale and business ATM fees post automatically to the active Merchant Fees expense account. If that account is missing or inactive, restore it in Accounts before retrying.
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.
 - In Reconciliation, calculate the statement, mark cleared lines, then calculate again. Completion requires a current preview with zero difference.
 
@@ -46,6 +46,10 @@ Future imports reuse consistent category history. Explicit rules take priority. 
 Open **Imports > Rules** to search by name, condition or category and filter active or disabled rules. Select a rule to edit it. Merchant rules keep the original account, source, currency, direction and transaction kind. **New rule** creates a custom condition across eligible accounts, including text, regular expressions and signed amount ranges (for example, `-100..-10`). Lower priority numbers run first on future imports.
 
 **Preview** shows pending matches for the current editor settings. **Save rule** affects future imports. To categorize existing pending matches with this specific rule, save it, preview again, then select **Apply to previewed rows**. Existing classifications and posted transactions stay unchanged. The linked count shows transactions that still reference that rule. Disable a linked rule by clearing **Enabled** and saving. Only unused rules can be deleted.
+
+### PayPal ATM withdrawals
+
+In **Review inbox**, choose **Cash** (Asset) for business cash. Posting moves the cash received into Cash and records the fee in Merchant Fees. Choose **Owner's Draw** (Equity) for a personal withdrawal. Posting assigns the full amount including the fee to the draw, with no business expense. The account name or subtype must match the chosen role. If the row is already categorized, change its category in **Ready to post** before posting it once.
 
 ### Bank transfer category
 

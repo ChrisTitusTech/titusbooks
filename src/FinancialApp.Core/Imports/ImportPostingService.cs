@@ -92,7 +92,7 @@ public sealed class ImportPostingService
             EnsureActive(categoryAccount);
             EnsureCurrency(transaction, sourceAccount);
             EnsureCurrency(transaction, categoryAccount);
-            if (RequiresPayPalSplit(transaction))
+            if (IsPayPalSaleWithFee(transaction) || (IsAtmWithdrawalWithFee(transaction) && IsCash(categoryAccount)))
             {
                 merchantFeeAccount ??= merchantFeeAccountId is Guid feeId
                     ? await GetRequiredAccountAsync(organizationId, feeId, cancellationToken)
@@ -152,21 +152,32 @@ public sealed class ImportPostingService
 
         if (IsAtmWithdrawalWithFee(transaction))
         {
-            if (sourceAccount.AccountType != AccountType.Asset || categoryAccount.AccountType != AccountType.Asset
-                || merchantFeeAccount is null || transaction.GrossAmount is not decimal gross || gross >= 0
-                || transaction.NetAmount != transaction.Amount || gross - transaction.FeeAmount != transaction.Amount)
+            if (sourceAccount.AccountType != AccountType.Asset || transaction.GrossAmount is not decimal gross
+                || gross >= 0 || transaction.NetAmount != transaction.Amount || gross - transaction.FeeAmount != transaction.Amount)
             {
-                throw new ImportPostingException("ATM withdrawals require a cash account and a valid fee split.");
+                throw new ImportPostingException("ATM withdrawals require an asset source and a valid cash and fee split.");
             }
 
-            lines =
-            [
-                new JournalLineDraft { AccountId = categoryAccount.Id, Debit = -gross, Memo = memo },
-                new JournalLineDraft { AccountId = merchantFeeAccount.Id, Debit = transaction.FeeAmount!.Value, Memo = memo },
-                new JournalLineDraft { AccountId = sourceAccount.Id, Credit = amount, Memo = memo }
-            ];
+            if (categoryAccount.AccountType == AccountType.Equity && HasRole(categoryAccount, "Owner's Draw"))
+            {
+                // The entire personal withdrawal, including its fee, reduces equity.
+                lines = Lines(categoryAccount.Id, sourceAccount.Id, amount, memo);
+            }
+            else if (IsCash(categoryAccount) && merchantFeeAccount != null)
+            {
+                lines =
+                [
+                    new JournalLineDraft { AccountId = categoryAccount.Id, Debit = -gross, Memo = memo },
+                    new JournalLineDraft { AccountId = merchantFeeAccount.Id, Debit = transaction.FeeAmount!.Value, Memo = memo },
+                    new JournalLineDraft { AccountId = sourceAccount.Id, Credit = amount, Memo = memo }
+                ];
+            }
+            else
+            {
+                throw new ImportPostingException("Choose Cash for business ATM withdrawals or Owner's Draw for personal withdrawals.");
+            }
         }
-        else if (RequiresPayPalSplit(transaction))
+        else if (IsPayPalSaleWithFee(transaction))
         {
             if (sourceAccount.AccountType != AccountType.Asset
                 || categoryAccount.AccountType != AccountType.Income
@@ -240,9 +251,16 @@ public sealed class ImportPostingService
         transaction.Kind == ImportedTransactionKind.Transfer && transaction.FeeAmount > 0
         && string.Equals(transaction.SourceType, "PayPal Debit Card Withdrawal to ATM", StringComparison.OrdinalIgnoreCase);
 
-    private static bool RequiresPayPalSplit(ImportedTransaction transaction)
+    private static bool HasRole(Account account, string role) =>
+        string.Equals(account.AccountSubtype, role, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(account.Name, role, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCash(Account account) =>
+        account.AccountType == AccountType.Asset && HasRole(account, "Cash");
+
+    private static bool IsPayPalSaleWithFee(ImportedTransaction transaction)
     {
-        return IsAtmWithdrawalWithFee(transaction) || transaction.Kind == ImportedTransactionKind.Payment
+        return transaction.Kind == ImportedTransactionKind.Payment
             && transaction.GrossAmount > 0
             && transaction.FeeAmount > 0
             && transaction.NetAmount > 0;
