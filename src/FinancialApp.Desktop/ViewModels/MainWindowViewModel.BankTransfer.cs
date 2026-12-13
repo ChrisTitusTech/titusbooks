@@ -28,7 +28,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private static bool IsTransferAccount(string? value) =>
-        value?.Trim().ToUpperInvariant() is "CHECKING" or "PAYPAL" or "PAYPAL BALANCE";
+        value?.Trim().ToUpperInvariant() is "CHECKING" or "PAYPAL" or "PAYPAL BALANCE" or "SHOPIFY BALANCE";
 
     public bool IsBankTransfer => SelectedImportCategory == BankTransferChoice;
 

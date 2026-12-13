@@ -395,5 +395,8 @@
         <TabItem FontSize="15" FontWeight="SemiBold" Header="Rules">
             <views:RulesView DataContext="{Binding Rules}"/>
         </TabItem>
+        <TabItem FontSize="15" FontWeight="SemiBold" Header="Shopify">
+            <views:ShopifyView DataContext="{Binding Shopify}"/>
+        </TabItem>
     </TabControl>
 </UserControl>

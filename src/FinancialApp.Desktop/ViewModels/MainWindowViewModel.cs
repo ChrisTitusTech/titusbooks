@@ -314,6 +314,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         importCsvContent = null;
         ImportTab = 0;
         Rules = null;
+        Shopify = null;
         ResetInboxNotice();
         ImportFileName = null;
         CsvHeaders.Clear();

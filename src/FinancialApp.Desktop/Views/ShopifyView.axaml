@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FinancialApp.Desktop.ViewModels"
+             x:Class="FinancialApp.Desktop.Views.ShopifyView"
+             x:DataType="vm:ShopifyViewModel">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding !Busy}">
+        <Grid ColumnDefinitions="*,Auto,150,150,Auto" ColumnSpacing="8">
+            <TextBlock Classes="section" VerticalAlignment="Center" Text="Shopify Balance"/>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="#047857" Text="{Binding Connection}"/>
+            <CalendarDatePicker Grid.Column="2" SelectedDate="{Binding Start}" Watermark="From"/>
+            <CalendarDatePicker Grid.Column="3" SelectedDate="{Binding End}" Watermark="Through"/>
+            <Button Grid.Column="4" Content="Tax summary" Command="{Binding RefreshCommand}"/>
+        </Grid>
+        <Border Grid.Row="1" Background="#E9F4F3" Padding="12,10" CornerRadius="5">
+            <TextBlock Text="{Binding Balances}" TextWrapping="Wrap" Foreground="#134E4A"/>
+        </Border>
+        <TextBlock Grid.Row="2" TextWrapping="Wrap" Foreground="#475569"
+                   Text="Preview paid Shopify Payments payouts deposited into Shopify Balance. Record manual deposits to Checking as bank transfers. Use the Balance statement only to check matches."/>
+        <StackPanel Grid.Row="3">
+            <CheckBox Content="I verified that our store remits unassigned direct web order tax" IsChecked="{Binding WebTaxConfirmed}"/>
+        <WrapPanel>
+            <Button Margin="0,0,8,4" Content="Check order taxes" Command="{Binding OrdersCommand}"/>
+            <Button Margin="0,0,8,4" Content="Set up accounts" IsVisible="{Binding NeedsSetup}" Command="{Binding SetupCommand}"/>
+            <Button Margin="0,0,8,4" Content="Preview Shopify API" Command="{Binding SyncCommand}"/>
+            <Button Margin="0,0,8,4" Content="Settlement CSV" Command="{Binding SettlementsCommand}"/>
+            <Button Margin="0,0,8,4" Content="Check Balance CSV" Command="{Binding StatementCommand}"/>
+            <Button Margin="0,0,8,4" Content="Stage previewed payouts" Classes="primary"
+                    IsEnabled="{Binding CanStage}" Command="{Binding StageCommand}"/>
+        </WrapPanel>
+        </StackPanel>
+        <TextBlock Grid.Row="4" Text="{Binding Message}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <ListBox Grid.Row="5" ItemsSource="{Binding Details}" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"/>
+        <ProgressBar Grid.Row="6" Height="3" IsVisible="{Binding Busy}" IsIndeterminate="True"/>
+    </Grid>
+</UserControl>

@@ -17,8 +17,20 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private RulesViewModel? rules;
 
+    [ObservableProperty] private ShopifyViewModel? shopify;
+
     partial void OnImportTabChanged(int value)
     {
+        if (value == 3 && apiClient != null && SelectedOrganization is { } company)
+        {
+            Shopify = new ShopifyViewModel(company.Id, apiClient, importFilePicker, async () =>
+            {
+                if (SelectedOrganization?.Id != company.Id) return;
+                await LoadAccountsAsync();
+                if (SelectedOrganization?.Id == company.Id) await ReloadInboxAsync();
+            });
+            _ = Shopify.RefreshAsync();
+        }
         if (value == 2 && apiClient != null && SelectedOrganization is { } organization)
         {
             Rules = new RulesViewModel(organization.Id, apiClient, () =>
