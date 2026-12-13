@@ -20,6 +20,7 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 ## Desktop workflow
 
 - Select a company in the toolbar. Switching companies clears unposted form inputs, CSV previews and statement selections.
+- For USD companies, **Estimated federal tax** on Overview applies an editable percentage to positive year-to-date net income. The example rate starts at 25% and applies across companies until the app closes. This planning estimate ignores filing status, deductions beyond recorded expenses, credits, withholding and prior payments. It does not calculate a balance due or post an entry.
 - Overview shows year-to-date totals and up to five recent lines for the selected account. The toolbar shows the company currency.
 - Use Imports > CSV import to choose the source account, map and preview a file. In Review inbox, check rows and choose their category. Posting uses each row’s saved source account automatically, even when you select several accounts together. If a row fails validation, the entire selection stays unposted. Post older unassigned rows separately and choose their account. PayPal sales fees post to Merchant Fees and business ATM fees post to Bank Fees. Both are expense accounts. Use Accounts > Add default accounts to add missing defaults.
 - Enter dates as YYYY-MM-DD. Use amounts with at most 12 whole digits and two decimal places. The app rejects postings across currencies.

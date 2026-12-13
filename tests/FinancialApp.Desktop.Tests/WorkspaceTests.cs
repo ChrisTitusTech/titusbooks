@@ -280,6 +280,22 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public void FederalTaxEstimateUsesNetIncomeAndClearsForNonUsdCompanies()
+    {
+        using var client = Client(path => path.Contains("/reports/")
+            ? Json(new ProfitAndLossReportSummary(Date, Date, [], [], 500, 100, 400))
+            : Json(Array.Empty<AccountSummary>()));
+        var model = Workspace(client, NavigationPage.Home);
+        Assert.Equal(100m, model.EstimatedFederalTax);
+        model.FederalTaxRatePercent = 12.5m;
+        Assert.Equal(50m, model.EstimatedFederalTax);
+        model.SelectedOrganization = Company() with { BaseCurrency = "CAD" };
+        Assert.True(model.DashboardReady);
+        Assert.False(model.ShowFederalTaxEstimate);
+        Assert.Null(model.EstimatedFederalTax);
+    }
+
+    [Fact]
     public async Task TransferReviewRequiresTwoCandidatesAndAllowsUndoFromOneSide()
     {
         var changes = 0;

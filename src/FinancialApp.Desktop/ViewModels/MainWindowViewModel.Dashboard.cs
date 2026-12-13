@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using FinancialApp.Core.Accounting;
 using FinancialApp.Core.Api;
 
 namespace FinancialApp.Desktop.ViewModels;
@@ -7,6 +8,7 @@ namespace FinancialApp.Desktop.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowFederalTaxEstimate), nameof(EstimatedFederalTax))]
     private bool dashboardReady;
 
     [ObservableProperty]
@@ -21,7 +23,18 @@ public sealed partial class MainWindowViewModel
     private decimal dashboardExpenses;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EstimatedFederalTax))]
     private decimal dashboardNetIncome;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EstimatedFederalTax))]
+    private decimal? federalTaxRatePercent = 25m;
+
+    public bool ShowFederalTaxEstimate => DashboardReady && SelectedOrganization?.BaseCurrency == "USD";
+
+    public decimal? EstimatedFederalTax => ShowFederalTaxEstimate
+        ? FederalTaxEstimate.Calculate(DashboardNetIncome, FederalTaxRatePercent)
+        : null;
 
     private int dashboardLoadVersion;
 
@@ -54,7 +67,6 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            DashboardReady = true;
             DashboardIncome = report.TotalIncome;
             DashboardExpenses = report.TotalExpenses;
             DashboardNetIncome = report.NetIncome;
@@ -68,6 +80,8 @@ public sealed partial class MainWindowViewModel
             {
                 DashboardExpenseCategories.Add(account);
             }
+
+            DashboardReady = true;
         }
         catch (Exception exception) when (IsApiError(exception))
         {

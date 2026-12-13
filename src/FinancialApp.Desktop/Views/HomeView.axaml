@@ -66,6 +66,24 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            <Border Classes="panel" IsVisible="{Binding ShowFederalTaxEstimate}">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="18">
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Estimated federal tax" FontWeight="SemiBold" Foreground="#455D73"/>
+                        <TextBlock Text="Set aside a percentage of positive year-to-date net income. Planning only, before payments."
+                                   TextWrapping="Wrap" Foreground="#586D82"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="Set-aside rate (%)" Foreground="#455D73"/>
+                        <NumericUpDown Value="{Binding FederalTaxRatePercent, Mode=TwoWay}" Minimum="0" Maximum="100"
+                                       Increment="1" Width="130" AutomationProperties.Name="Federal tax set-aside percentage"/>
+                    </StackPanel>
+                    <Viewbox Grid.Column="2" StretchDirection="DownOnly" MaxWidth="220" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding EstimatedFederalTax, StringFormat='{}{0:N2}', TargetNullValue='Enter rate'}"
+                                   FontSize="25" FontWeight="SemiBold"/>
+                    </Viewbox>
+                </Grid>
+            </Border>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding DashboardReady}">
                 <Border Classes="panel" Grid.Column="0">
                     <StackPanel Spacing="9">
