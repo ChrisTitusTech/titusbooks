@@ -41,7 +41,12 @@ public sealed partial class MainWindowViewModel
 
     private void RebuildChart(Guid? selectedId)
     {
-        var term = ChartSearch?.Trim() ?? "";
+        ChartRows = GroupAccounts(Accounts, ChartSearch?.Trim() ?? "");
+        SelectedChartRow = ChartRows.FirstOrDefault(r => r.Account != null && r.Account.Id == selectedId);
+    }
+
+    private List<ChartRow> GroupAccounts(IEnumerable<AccountSummary> accounts, string term = "")
+    {
         var rows = new List<ChartRow>();
         foreach (var type in AccountTypes)
         {
@@ -52,7 +57,7 @@ public sealed partial class MainWindowViewModel
                 "Expense" => "Expenses",
                 _ => type
             };
-            var group = Accounts.Where(a => a.AccountType == type &&
+            var group = accounts.Where(a => a.AccountType == type &&
                     (type.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || label.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || a.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -65,8 +70,7 @@ public sealed partial class MainWindowViewModel
             rows.AddRange(group.Select(a => new ChartRow(a.Name, a)));
         }
 
-        ChartRows = rows;
-        SelectedChartRow = rows.FirstOrDefault(r => r.Account != null && r.Account.Id == selectedId);
+        return rows;
     }
 
     private int accountLoadVersion;
@@ -296,7 +300,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshAccountOptions()
     {
         OnPropertyChanged(nameof(ActiveAccounts));
-        OnPropertyChanged(nameof(ImportCategories));
+        RefreshImportCategories();
         foreach (var row in ImportedTransactions)
         {
             SetImportAccountNames(row);

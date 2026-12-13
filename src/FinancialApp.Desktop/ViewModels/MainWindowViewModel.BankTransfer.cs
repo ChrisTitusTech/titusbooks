@@ -9,7 +9,22 @@ public sealed partial class MainWindowViewModel
     private static readonly AccountSummary BankTransferChoice =
         new(Guid.Empty, Guid.Empty, "Bank transfer", "Transfer", null, "", true);
 
-    public IEnumerable<AccountSummary> ImportCategories => ActiveAccounts.Prepend(BankTransferChoice);
+    [ObservableProperty] private IReadOnlyList<ChartRow> importCategories = [];
+
+    public ChartRow? SelectedCategoryRow
+    {
+        get => SelectedImportCategory == null ? null :
+            ImportCategories.FirstOrDefault(row => row.Account?.Id == SelectedImportCategory.Id);
+        set => SelectedImportCategory = value?.Account;
+    }
+
+    private void RefreshImportCategories()
+    {
+        var selectedId = SelectedImportCategory?.Id;
+        ImportCategories = [new ChartRow(BankTransferChoice.Name, BankTransferChoice), .. GroupAccounts(ActiveAccounts)];
+        SelectedImportCategory = ImportCategories.FirstOrDefault(row => row.Account?.Id == selectedId)?.Account;
+    }
+
     public bool IsBankTransfer => SelectedImportCategory == BankTransferChoice;
 
     [ObservableProperty] private AccountSummary? otherTransferAccount;
@@ -19,9 +34,10 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedImportCategoryChanged(AccountSummary? value)
     {
+        OnPropertyChanged(nameof(SelectedCategoryRow));
         OnPropertyChanged(nameof(IsBankTransfer));
         ResetInboxNotice();
-        UpdateBankTransferOptions(ImportedTransactions.Where(r => r.IsSelected).ToList());
+        UpdateInboxSelection();
     }
 
     private void UpdateBankTransferOptions(List<ImportInboxItemViewModel> selected)

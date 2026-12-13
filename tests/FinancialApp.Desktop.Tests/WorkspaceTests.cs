@@ -44,6 +44,39 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public async Task InboxCategoriesGroupActiveAccountsAndPreserveSelectionAcrossReloads()
+    {
+        var company = Company();
+        var rent = new AccountSummary(Guid.NewGuid(), company.Id, "Rent", "Expense", null, "USD", true);
+        var supplies = rent with { Id = Guid.NewGuid(), Name = "advertising" };
+        var checking = rent with { Id = Guid.NewGuid(), Name = "Checking", AccountType = "Asset" };
+        var card = rent with { Id = Guid.NewGuid(), Name = "Card", AccountType = "Liability", IsActive = false };
+        var accounts = new[] { rent, card, checking, supplies };
+        using var client = Client(path => path.EndsWith("/accounts") ? Json(accounts) : Json(Array.Empty<AccountSummary>()));
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+            { SelectedOrganization = company };
+        await model.LoadAccountsAsync();
+        model.ChartSearch = "Checking";
+        Assert.Equal(["Bank transfer", "Assets", "Checking", "Expenses", "advertising", "Rent"],
+            model.ImportCategories.Select(row => row.Name));
+        Assert.Equal([1, 2], model.ImportCategories.Where(row => !row.IsAccount).Select(row => row.Count));
+        model.SelectedCategoryRow = model.ImportCategories.First();
+        Assert.True(model.IsBankTransfer);
+        model.SelectedCategoryRow = model.ImportCategories.Last();
+        Assert.False(model.IsBankTransfer);
+        Assert.DoesNotContain("other account", model.SelectionHint);
+        Assert.Equal(rent, model.SelectedImportCategory);
+        accounts[0] = rent with { Name = "Accommodation" };
+        await model.LoadAccountsAsync();
+        Assert.Equal(accounts[0], model.SelectedImportCategory);
+        Assert.Equal(model.ImportCategories[4], model.SelectedCategoryRow);
+        accounts[0] = rent with { IsActive = false };
+        await model.LoadAccountsAsync();
+        Assert.Null(model.SelectedImportCategory);
+        Assert.Null(model.SelectedCategoryRow);
+    }
+
+    [Fact]
     public async Task ChartKeepsEditedAccountSelectedWhenItsSortPositionChanges()
     {
         var company = Company();
@@ -105,7 +138,7 @@ public sealed class WorkspaceTests
         await model.LoadAccountsAsync();
         await model.LoadImportedTransactionsAsync();
         model.ImportedTransactions[0].IsSelected = true;
-        model.SelectedImportCategory = model.ImportCategories.Single(a => a.Name == "Bank transfer");
+        model.SelectedCategoryRow = model.ImportCategories.Single(a => a.Name == "Bank transfer");
         Assert.Equal(wallet, Assert.Single(model.TransferAccounts));
         await model.CreateRuleFromSelectedImportAsync();
         await model.CategorizeSelectedImportsAsync();
@@ -115,7 +148,7 @@ public sealed class WorkspaceTests
         Assert.Equal(1, transfers);
         Assert.False(model.IsBankTransfer);
         model.ToggleAllImportsCommand.Execute(null);
-        model.SelectedImportCategory = model.ImportCategories.First();
+        model.SelectedCategoryRow = model.ImportCategories.First();
         Assert.False(model.ShowOtherAccount);
         await model.CategorizeSelectedImportsAsync();
         Assert.Equal(2, transfers);

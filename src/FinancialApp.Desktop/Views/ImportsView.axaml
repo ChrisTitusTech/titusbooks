@@ -263,10 +263,33 @@
                     <StackPanel Spacing="3">
                         <TextBlock Text="Category" FontSize="12" Foreground="#475569"/>
                         <ComboBox PlaceholderText="Choose category" ItemsSource="{Binding ImportCategories}"
-                                  SelectedItem="{Binding SelectedImportCategory}">
+                                  SelectedItem="{Binding SelectedCategoryRow, Mode=TwoWay}" MaxDropDownHeight="420">
+                            <ComboBox.Styles>
+                                <Style Selector="ComboBoxItem" x:DataType="vm:ChartRow">
+                                    <Setter Property="IsEnabled" Value="{Binding IsAccount}"/>
+                                    <Setter Property="Focusable" Value="{Binding IsAccount}"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="MinHeight" Value="24"/>
+                                    <Setter Property="Padding" Value="0"/>
+                                </Style>
+                            </ComboBox.Styles>
+                            <ComboBox.SelectionBoxItemTemplate>
+                                <DataTemplate x:DataType="vm:ChartRow">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.SelectionBoxItemTemplate>
                             <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="api:AccountSummary">
-                                    <TextBlock Text="{Binding Name}"/>
+                                <DataTemplate x:DataType="vm:ChartRow">
+                                    <Grid>
+                                        <Border IsVisible="{Binding !IsAccount}" Background="#E8F3F1" Padding="9,4">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#075D53"/>
+                                                <TextBlock Text="{Binding Count}" FontSize="12" Foreground="#426E6B"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock IsVisible="{Binding IsAccount}" Text="{Binding Name}" Margin="14,3"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                                    </Grid>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
