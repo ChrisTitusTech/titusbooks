@@ -117,6 +117,22 @@ public static class ImportEndpoints
             return Results.Ok(filtered.Select(ImportedTransactionResponse.FromTransaction));
         });
 
+        endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/bank-transfer", async (
+            Guid organizationId, BankTransferCommand request, [FromServices] IImportRepository repository,
+            CancellationToken token) =>
+        {
+            try
+            {
+                await repository.StageBankTransferAsync(organizationId, request.TransactionId,
+                    request.OtherAccountId, request.PeerId, token);
+                return Results.NoContent();
+            }
+            catch (ArgumentException exception)
+            {
+                return Results.BadRequest(EndpointGuards.Error(exception.Message));
+            }
+        });
+
         endpoints.MapPost("/organizations/{organizationId:guid}/imports/transactions/transfer", async (
             Guid organizationId,
             ChangeTransferCommand request,

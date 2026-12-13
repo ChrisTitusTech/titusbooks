@@ -300,6 +300,14 @@ public sealed partial class TitusBooksApiClient
             cancellationToken) ?? [];
     }
 
+    public async Task StageBankTransferAsync(Guid companyId, BankTransferCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.PostAsJsonAsync(
+            $"/organizations/{companyId}/imports/transactions/bank-transfer", command, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+    }
+
     public async Task ChangeTransferAsync(
         Guid organizationId, ChangeTransferCommand command, CancellationToken cancellationToken = default)
     {

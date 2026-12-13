@@ -23,4 +23,6 @@ public sealed record ImportedTransactionSummary(
     Guid? SourceAccountId = null,
     TransferReview? Transfer = null);
 
+public sealed record BankTransferCommand(Guid TransactionId, Guid? OtherAccountId, Guid? PeerId);
+
 public sealed record ChangeTransferCommand(Guid FirstId, Guid SecondId, bool Undo);

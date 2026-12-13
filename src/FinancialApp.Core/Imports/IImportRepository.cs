@@ -8,6 +8,9 @@ public interface IImportRepository
         IReadOnlyCollection<string> fingerprints,
         CancellationToken cancellationToken = default);
 
+    Task StageBankTransferAsync(Guid organizationId, Guid transactionId, Guid? otherAccountId, Guid? peerId,
+        CancellationToken token);
+
     Task<bool> ChangeTransferAsync(Guid organizationId, Guid firstId, Guid secondId, bool undo,
         CancellationToken cancellationToken = default);
 

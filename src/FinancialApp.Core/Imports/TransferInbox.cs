@@ -18,7 +18,7 @@ public sealed class TransferInbox(IReadOnlyList<ImportedTransaction> rows, IRead
             if (row.TransferPeerId is Guid id && byId.TryGetValue(id, out var peer))
             {
                 var posted = row.Status == ImportedTransactionStatus.Posted || peer.Status == ImportedTransactionStatus.Posted;
-                var action = row.Status == ImportedTransactionStatus.Duplicate ? "Excluded · PayPal" : "Matched · Checking";
+                var action = row.Status == ImportedTransactionStatus.Duplicate ? "Excluded duplicate" : "Bank transfer";
                 review = new(posted ? "posted" : "matched",
                     $"{action} {peer.PostedDate:yyyy-MM-dd} · {peer.Description}", id);
                 if (Reversed.Contains(id) || Reversed.Contains(row.Id))

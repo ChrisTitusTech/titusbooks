@@ -253,6 +253,9 @@ internal sealed class InMemoryRepositories :
         return Task.FromResult(existing);
     }
 
+    public Task StageBankTransferAsync(Guid organizationId, Guid transactionId, Guid? otherAccountId, Guid? peerId,
+        CancellationToken token) => throw new NotSupportedException();
+
     public Task<bool> ChangeTransferAsync(Guid organizationId, Guid firstId, Guid secondId, bool undo,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

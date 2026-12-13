@@ -84,6 +84,45 @@ public sealed partial class PostgresImportRepository
         return result.Values.ToList();
     }
 
+    public async Task StageBankTransferAsync(Guid organizationId, Guid transactionId, Guid? otherAccountId,
+        Guid? peerId, CancellationToken token)
+    {
+        await using var connection = await connectionFactory.OpenConnectionAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await LockCompanyAsync(connection, transaction, organizationId, token);
+        var inbox = await ReadInboxAsync(connection, transaction, organizationId, token);
+        var plan = BankTransfer.Plan(inbox.Review().ToList(), transactionId, otherAccountId, peerId);
+        const string accounts = """
+            SELECT id FROM accounts WHERE organization_id = @organizationId
+                AND id IN (@source, @target) AND account_type = 'Asset' AND is_active AND currency = @currency
+            FOR SHARE
+            """;
+        var valid = await connection.QueryAsync<Guid>(new CommandDefinition(accounts,
+            new { organizationId, source = plan.Primary.SourceAccountId, target = plan.OtherAccountId, plan.Primary.Currency },
+            transaction, cancellationToken: token));
+        if (valid.Count() != 2)
+            throw new ArgumentException("Choose two different active asset accounts in the transaction currency.");
+
+        if (plan.DuplicateId is Guid duplicate)
+        {
+            await WritePairAsync(connection, transaction, plan.Primary, duplicate, plan.OtherAccountId, false, token);
+        }
+        else
+        {
+            // Keep this explicit transfer out of merchant history and never propagate it to other rows.
+            const string sql = """
+                UPDATE imported_transactions SET category_account_id = @target, status = 'categorized',
+                    matched_rule_id = NULL, auto_match_disabled = TRUE, updated_at = now()
+                WHERE organization_id = @organizationId AND id = @transactionId
+                    AND status IN ('pending', 'categorized') AND transfer_peer_id IS NULL
+                """;
+            var count = await connection.ExecuteAsync(new CommandDefinition(sql,
+                new { organizationId, transactionId, target = plan.OtherAccountId }, transaction, cancellationToken: token));
+            if (count != 1) throw new ArgumentException("The row changed. Refresh the inbox and try again.");
+        }
+        await transaction.CommitAsync(token);
+    }
+
     public async Task<bool> ChangeTransferAsync(Guid organizationId, Guid firstId, Guid secondId, bool undo,
         CancellationToken cancellationToken = default)
     {
