@@ -6,21 +6,33 @@ using FinancialApp.Desktop.Services;
 namespace FinancialApp.Desktop.ViewModels;
 
 public sealed partial class ShopifyViewModel(Guid company, TitusBooksApiClient api, IImportFilePicker? picker,
-    Func<Task> refreshWorkspace) : ViewModelBase
+    Func<Task> refreshWorkspace, Func<Task> openInbox) : ViewModelBase
 {
     [ObservableProperty] private DateTime? start = DateTime.Today.AddDays(-6);
     [ObservableProperty] private DateTime? end = DateTime.Today;
     [ObservableProperty] private bool busy;
-    [ObservableProperty] private bool needsSetup;
-    [ObservableProperty] private bool canStage;
-    [ObservableProperty] private string connection = "";
-    [ObservableProperty] private string balances = "";
+    [ObservableProperty] private bool webTaxConfirmed;
     [ObservableProperty] private string message = "";
     [ObservableProperty] private string[] details = [];
-    [ObservableProperty] private bool webTaxConfirmed;
+    [ObservableProperty] private string[] warnings = [];
+    [ObservableProperty] private bool canStage;
+    [ObservableProperty] private bool staged;
+    [ObservableProperty] private string resultTitle = "";
+    [ObservableProperty] private bool showingResults;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsSetup), nameof(Ready), nameof(Configured), nameof(Connection))]
+    private ShopifySummary? summary;
+
+    public bool NeedsSetup => Summary is { Ready: false };
+    public bool Ready => Summary is { Ready: true };
+    public bool Configured => Summary?.Configured == true;
+    public string Connection => Summary == null ? "" : Configured ? "Store configured" : "CSV import only";
+    public string ServerSettings => $"Shopify__{company}__Domain=your-store.myshopify.com\n" +
+        $"Shopify__{company}__ClientId=<client ID>\nShopify__{company}__ClientSecret=<client secret>";
+
     private ShopifyRequest? preview;
     partial void OnWebTaxConfirmedChanged(bool value) => Reset();
-
     partial void OnStartChanged(DateTime? value) => ResetRange();
     partial void OnEndChanged(DateTime? value) => ResetRange();
 
@@ -30,13 +42,14 @@ public sealed partial class ShopifyViewModel(Guid company, TitusBooksApiClient a
         Reset();
     }
 
+    [RelayCommand]
     private void Reset()
     {
         preview = null;
-        CanStage = false;
+        CanStage = Staged = ShowingResults = false;
         Details = [];
-        Message = "";
-        Balances = "";
+        Warnings = [];
+        Message = ResultTitle = "";
     }
 
     private async Task Run(Func<ShopifyRequest, Task> action)
@@ -46,49 +59,56 @@ public sealed partial class ShopifyViewModel(Guid company, TitusBooksApiClient a
         try
         {
             if (Start is not DateTime startDate || End is not DateTime endDate || startDate > endDate)
-                throw new InvalidOperationException("Choose a valid date range.");
+                throw new InvalidOperationException("Choose both dates. The start date must be on or before the end date.");
             Message = "Loading Shopify activity...";
             await action(new(DateOnly.FromDateTime(startDate), DateOnly.FromDateTime(endDate)));
         }
         catch (Exception ex)
         {
-            CanStage = false;
-            Details = [];
+            Reset();
             Message = ex is InvalidOperationException ? ex.Message :
-                "Could not confirm completion. Refresh the inbox and retry a smaller date range.";
+                "Could not confirm completion. Check the review inbox before trying again.";
         }
         finally { Busy = false; }
     }
 
     [RelayCommand]
-    public Task RefreshAsync() => Summary(false);
+    public Task RefreshAsync() => LoadSummary();
 
     [RelayCommand]
-    private Task SetupAsync() => Summary(true);
+    private Task SetupAsync() => LoadSummary(setup: true);
 
-    private Task Summary(bool setup) => Run(async request =>
+    [RelayCommand]
+    private Task TaxesAsync() => LoadSummary(showTaxes: true);
+
+    private Task LoadSummary(bool setup = false, bool showTaxes = false) => Run(async request =>
     {
-        Reset();
-        var summary = await api.ShopifySummaryAsync(company, request, setup);
-        NeedsSetup = !summary.Ready;
-        Connection = summary.Configured ? "API configured" : "CSV only";
-        Balances = $"Posted tax payable at end   {summary.Payable:N2} USD     /     Imported tax payments   {summary.Paid:N2}     /     " +
-            $"Checking transfers (incl. staged)   {summary.TransferCount} · {summary.Transfers:N2}";
-        Message = NeedsSetup ? "Set up missing USD accounts for Shopify Balance, sales, fees, tax, disputes and marketplace clearing." :
-            "Tax by payout date · channel tax is excluded from your liability. Match to Shopify tax reports before filing.";
-        Details = summary.Regions;
+        ResetRange();
+        Summary = null;
+        Message = setup ? "Creating missing accounts..." : "Checking your Shopify setup...";
+        Summary = await api.ShopifySummaryAsync(company, request, setup);
+        Message = "";
         if (setup) await refreshWorkspace();
+        if (!showTaxes) return;
+
+        ResultTitle = "Sales tax by payout date";
+        Message = $"Posted tax payable through {request.End:yyyy-MM-dd}: {Summary.Payable:N2} USD\n" +
+            $"Imported tax payments: {Summary.Paid:N2} USD   |   Checking transfers including staged: {Summary.TransferCount} ({Summary.Transfers:N2} USD)\n" +
+            "Channel tax is excluded from your liability. Compare with Shopify tax reports before filing.";
+        Details = Summary.Regions;
+        ShowingResults = true;
     });
 
     [RelayCommand]
-    private Task SyncAsync() => Run(request => Preview(request with { WebTaxConfirmed = WebTaxConfirmed }));
+    private Task SyncAsync() => Run(request => Preview(request with { WebTaxConfirmed = WebTaxConfirmed }, "Shopify"));
 
     [RelayCommand]
     private Task OrdersAsync() => Run(async request =>
     {
-        CanStage = false;
         Details = await api.ShopifyOrdersAsync(company, request);
-        Message = "Order dates (UTC) · current tax after refunds by address region. For comparison only. No entries created.";
+        ResultTitle = "Order taxes by region";
+        Message = "Based on UTC order dates and current tax after refunds. No entries created.";
+        ShowingResults = true;
     });
 
     [RelayCommand]
@@ -99,8 +119,6 @@ public sealed partial class ShopifyViewModel(Guid company, TitusBooksApiClient a
 
     private Task File(bool statement) => Run(async request =>
     {
-        CanStage = false;
-        Details = [];
         if (picker == null || await picker.PickCsvAsync() is not { } file)
         {
             Message = "No file selected.";
@@ -108,32 +126,43 @@ public sealed partial class ShopifyViewModel(Guid company, TitusBooksApiClient a
         }
         if (!statement)
         {
-            await Preview(request with { Csv = file.Content });
+            await Preview(request with { Csv = file.Content }, file.FileName);
             return;
         }
         Details = await api.ShopifyStatementAsync(company, request with { Csv = file.Content });
-        Message = $"{file.FileName} · all posted rows · suggested matches only. No entries created.";
+        ResultTitle = "Shopify Balance matches";
+        Message = $"{file.FileName} - all posted rows in the file. Suggested matches only. No entries created.";
+        ShowingResults = true;
     });
 
     [RelayCommand]
-    private Task StageAsync() => Run(async _ =>
+    private Task StageAsync() => preview is { } request && CanStage ? Run(async _ =>
     {
-        if (preview == null || !CanStage) return;
         CanStage = false;
-        await Preview(preview);
+        await Preview(request, "");
         await refreshWorkspace();
-    });
+    }) : Task.CompletedTask;
 
-    private async Task Preview(ShopifyRequest request)
+    [RelayCommand]
+    private Task OpenInboxAsync() => openInbox();
+
+    private async Task Preview(ShopifyRequest request, string source)
     {
-        CanStage = false;
         var result = await api.ShopifyPayoutsAsync(company, request);
-        preview = result.Key == null ? null : request with { PreviewKey = result.Key };
+        Staged = request.PreviewKey != null;
+        preview = !Staged && result.Key != null && result.Count > 0 ? request with { PreviewKey = result.Key } : null;
         CanStage = preview != null;
-        var label = request.PreviewKey == null ? "new" : "staged in Ready to post";
-        Message = $"{result.Count} {label} · {result.Duplicates} already imported · {result.Warnings.Length} held\n" +
+        ResultTitle = Staged ? "Payouts added to the review inbox" :
+            CanStage ? "Review payouts before importing" : "No new payouts to import";
+        var next = Staged ? "Check the Shopify rows in Ready to post, then choose Post selected." :
+            CanStage ? "Only new payouts go to the inbox. Nothing posts to your books yet." :
+            "Check the dates and any warnings below.";
+        var period = Staged ? "" : $"{source}   |   {request.Start:yyyy-MM-dd} to {request.End:yyyy-MM-dd}\n";
+        Message = period + $"{result.Count} {(Staged ? "added" : "new")}   |   {result.Duplicates} already imported   |   Net {result.Net:N2} USD\n" +
             $"Sales {result.Sales:N2}    Refunds {result.Refunds:N2}    Fees {result.Fees:N2}    Tax {result.Tax:N2}    " +
-            $"Channel tax {result.ChannelTax:N2}    Net {result.Net:N2} USD";
-        Details = [.. result.Warnings, .. result.Details];
+            $"Channel tax {result.ChannelTax:N2}\n{next}";
+        Warnings = result.Warnings;
+        Details = result.Details;
+        ShowingResults = true;
     }
 }

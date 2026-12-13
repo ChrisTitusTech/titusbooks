@@ -3,33 +3,137 @@
              xmlns:vm="using:FinancialApp.Desktop.ViewModels"
              x:Class="FinancialApp.Desktop.Views.ShopifyView"
              x:DataType="vm:ShopifyViewModel">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="10" IsEnabled="{Binding !Busy}">
-        <Grid ColumnDefinitions="*,Auto,150,150,Auto" ColumnSpacing="8">
-            <TextBlock Classes="section" VerticalAlignment="Center" Text="Shopify Balance"/>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="#047857" Text="{Binding Connection}"/>
-            <CalendarDatePicker Grid.Column="2" SelectedDate="{Binding Start}" Watermark="From"/>
-            <CalendarDatePicker Grid.Column="3" SelectedDate="{Binding End}" Watermark="Through"/>
-            <Button Grid.Column="4" Content="Tax summary" Command="{Binding RefreshCommand}"/>
+    <UserControl.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="Foreground" Value="#475569"/>
+        </Style>
+        <Style Selector="Expander">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" IsEnabled="{Binding !Busy}">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+            <TextBlock Classes="section" Text="Shopify payouts"/>
+            <TextBlock Grid.Column="1" Classes="hint" VerticalAlignment="Center" Text="{Binding Connection}"/>
+            <Button Grid.Column="2" Content="Refresh setup" Command="{Binding RefreshCommand}" IsVisible="{Binding !ShowingResults}"/>
         </Grid>
-        <Border Grid.Row="1" Background="#E9F4F3" Padding="12,10" CornerRadius="5">
-            <TextBlock Text="{Binding Balances}" TextWrapping="Wrap" Foreground="#134E4A"/>
-        </Border>
-        <TextBlock Grid.Row="2" TextWrapping="Wrap" Foreground="#475569"
-                   Text="Preview paid Shopify Payments payouts deposited into Shopify Balance. Record manual deposits to Checking as bank transfers. Use the Balance statement only to check matches."/>
-        <StackPanel Grid.Row="3">
-            <CheckBox Content="I verified that our store remits unassigned direct web and Buy Button tax" IsChecked="{Binding WebTaxConfirmed}"/>
-        <WrapPanel>
-            <Button Margin="0,0,8,4" Content="Check order taxes" Command="{Binding OrdersCommand}"/>
-            <Button Margin="0,0,8,4" Content="Set up accounts" IsVisible="{Binding NeedsSetup}" Command="{Binding SetupCommand}"/>
-            <Button Margin="0,0,8,4" Content="Preview Shopify API" Command="{Binding SyncCommand}"/>
-            <Button Margin="0,0,8,4" Content="Settlement CSV" Command="{Binding SettlementsCommand}"/>
-            <Button Margin="0,0,8,4" Content="Check Balance CSV" Command="{Binding StatementCommand}"/>
-            <Button Margin="0,0,8,4" Content="Stage previewed payouts" Classes="primary"
-                    IsEnabled="{Binding CanStage}" Command="{Binding StageCommand}"/>
-        </WrapPanel>
-        </StackPanel>
-        <TextBlock Grid.Row="4" Text="{Binding Message}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-        <ListBox Grid.Row="5" ItemsSource="{Binding Details}" Background="White" BorderBrush="#CBD5E1" BorderThickness="1"/>
-        <ProgressBar Grid.Row="6" Height="3" IsVisible="{Binding Busy}" IsIndeterminate="True"/>
+        <ProgressBar Grid.Row="1" Height="3" IsVisible="{Binding Busy}" IsIndeterminate="True"/>
+        <ScrollViewer Grid.Row="2" IsVisible="{Binding !ShowingResults}">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="hint" Text="For one USD store that receives Shopify Payments in Shopify Balance. If payouts go directly to your bank, skip this workflow."/>
+                <Border Classes="panel" IsVisible="{Binding NeedsSetup}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="section" Text="First, prepare your books"/>
+                        <TextBlock Text="TitusBooks will add missing accounts for Shopify Balance, sales, fees, sales tax, disputes and marketplace clearing. This won't import payouts or change existing balances."/>
+                        <Button Classes="primary" Content="Create missing accounts" Command="{Binding SetupCommand}"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{Binding Message}" Foreground="#92400E" IsVisible="{Binding !!Message.Length}"/>
+                <Border Classes="panel" IsVisible="{Binding Ready}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="section" Text="Choose payout dates"/>
+                        <Grid ColumnDefinitions="160,160,*" ColumnSpacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="From"/>
+                                <CalendarDatePicker SelectedDate="{Binding Start}" PlaceholderText="Start date" AutomationProperties.Name="From"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Through"/>
+                                <CalendarDatePicker SelectedDate="{Binding End}" PlaceholderText="End date" AutomationProperties.Name="Through"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Classes="hint" VerticalAlignment="Center"
+                                       Text="Start with a week. Use the dates Shopify issued the payouts (UTC), not the order dates."/>
+                        </Grid>
+                        <Border Height="1" Background="#DCE4EB"/>
+                        <TextBlock Classes="section" Text="Preview paid payouts"/>
+                        <TextBlock Classes="hint" Text="Check sales, refunds, fees and tax before adding anything to your review inbox."/>
+                        <StackPanel Spacing="8" IsVisible="{Binding Configured}">
+                            <Button Classes="primary" Content="Preview from Shopify" Command="{Binding SyncCommand}"/>
+                            <Expander Header="If Shopify can't tell who remits tax">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Leave this off unless you verified the tax responsibility in Shopify. Unresolved payouts stay on hold."/>
+                                    <CheckBox IsChecked="{Binding WebTaxConfirmed}">
+                                        <TextBlock Text="I verified that our store remits unassigned direct web and Buy Button tax."/>
+                                    </CheckBox>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                        <TextBlock IsVisible="{Binding !Configured}" Text="No store connection configured. Use a settlement CSV or see the connection instructions below."/>
+                        <WrapPanel>
+                            <Button Margin="0,0,12,4" Content="Preview settlement CSV" Command="{Binding SettlementsCommand}"/>
+                            <TextBlock Classes="hint" VerticalAlignment="Center" Text="Use a payout worksheet, not a bank statement."/>
+                        </WrapPanel>
+                        <Expander Header="How to prepare a settlement CSV">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Copy these headers into a worksheet. Use your Shopify payout and tax reports. Include every payout date in the selected range."/>
+                                <SelectableTextBlock TextWrapping="Wrap" Text="Payout ID,Date,Currency,Status,Net,Reference,Region,Sales,Tax,Channel Tax,Fees"/>
+                                <TextBlock Text="Repeat the numeric payout ID, date, USD, Paid and net total on each detail row. Use unique references, sales before tax and positive fees. Enter refunds and returned tax as negatives."/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+                <Expander Header="How to connect your store">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="1. In Shopify Dev Dashboard, create and install an app for your store. Grant read_shopify_payments_accounts, read_shopify_payments_payouts and read_orders. For orders older than 60 days, request read_all_orders."/>
+                        <TextBlock Text="2. Give these settings to your TitusBooks server administrator. They include this company's ID. Replace the examples only on the API host and keep credentials private."/>
+                        <SelectableTextBlock Text="{Binding ServerSettings}" TextWrapping="Wrap" Foreground="#134E4A"/>
+                        <TextBlock Text="3. Restart the TitusBooks API, choose Refresh setup, then preview a week of payouts to verify access."/>
+                    </StackPanel>
+                </Expander>
+                <Expander Header="Check taxes and Balance statements" IsVisible="{Binding Ready}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Compare tax by payout date with tax by order date for the selected period. These checks don't create entries."/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Tax summary" Command="{Binding TaxesCommand}"/>
+                            <Button Content="Check order taxes" IsVisible="{Binding Configured}" Command="{Binding OrdersCommand}"/>
+                        </StackPanel>
+                        <TextBlock Text="Compare the entire Shopify Balance statement with payouts and transfers. Record deposits into Checking as bank transfers to avoid counting sales twice."/>
+                        <Button Content="Check Balance CSV" Command="{Binding StatementCommand}"/>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="10" IsVisible="{Binding ShowingResults}">
+            <Border Background="#E9F4F3" Padding="14,10" CornerRadius="6">
+                <StackPanel Spacing="6">
+                    <TextBlock Classes="section" Text="{Binding ResultTitle}"/>
+                    <TextBlock Text="{Binding Message}" Foreground="#134E4A"/>
+                </StackPanel>
+            </Border>
+            <ScrollViewer Grid.Row="1">
+                <StackPanel Spacing="6">
+                    <Border Background="#FFF4DE" Padding="12" CornerRadius="6" IsVisible="{Binding !!Warnings.Length}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Needs attention" FontWeight="SemiBold" Foreground="#92400E"/>
+                            <ItemsControl ItemsSource="{Binding Warnings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock Text="{Binding}" Foreground="#92400E" Margin="0,3"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Details}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="6,5"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                <Button Content="Back to payouts" Command="{Binding ResetCommand}"/>
+                <Button Grid.Column="1" Classes="primary" Content="Add to review inbox"
+                        IsVisible="{Binding CanStage}" Command="{Binding StageCommand}"/>
+                <Button Grid.Column="1" Classes="primary" Content="Open Ready to post"
+                        IsVisible="{Binding Staged}" Command="{Binding OpenInboxCommand}"/>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

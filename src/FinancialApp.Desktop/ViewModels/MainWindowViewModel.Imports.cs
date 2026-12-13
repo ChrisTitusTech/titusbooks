@@ -28,8 +28,14 @@ public sealed partial class MainWindowViewModel
                 if (SelectedOrganization?.Id != company.Id) return;
                 await LoadAccountsAsync();
                 if (SelectedOrganization?.Id == company.Id) await ReloadInboxAsync();
+            }, async () =>
+            {
+                if (SelectedOrganization?.Id != company.Id) return;
+                ImportTab = 1;
+                if (InboxTab == 1) await LoadImportedTransactionsAsync();
+                else InboxTab = 1;
             });
-            _ = Shopify.RefreshAsync();
+            _ = Shopify.RefreshCommand.ExecuteAsync(null);
         }
         if (value == 2 && apiClient != null && SelectedOrganization is { } organization)
         {
