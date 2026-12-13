@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FinancialApp.Desktop.ViewModels"
+             xmlns:accounting="using:FinancialApp.Core.Accounting"
              xmlns:api="using:FinancialApp.Core.Api"
              x:Class="FinancialApp.Desktop.Views.HomeView"
              x:DataType="vm:MainWindowViewModel">
@@ -67,22 +68,43 @@
                 </Border>
             </Grid>
             <Border Classes="panel" IsVisible="{Binding ShowFederalTaxEstimate}">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="18">
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                        <TextBlock Text="Estimated federal tax" FontWeight="SemiBold" Foreground="#455D73"/>
-                        <TextBlock Text="Set aside a percentage of positive year-to-date net income. Planning only, before payments."
-                                   TextWrapping="Wrap" Foreground="#586D82"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Text="Set-aside rate (%)" Foreground="#455D73"/>
-                        <NumericUpDown Value="{Binding FederalTaxRatePercent, Mode=TwoWay}" Minimum="0" Maximum="100"
-                                       Increment="1" Width="130" AutomationProperties.Name="Federal tax set-aside percentage"/>
-                    </StackPanel>
-                    <Viewbox Grid.Column="2" StretchDirection="DownOnly" MaxWidth="220" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding EstimatedFederalTax, StringFormat='{}{0:N2}', TargetNullValue='Enter rate'}"
-                                   FontSize="25" FontWeight="SemiBold"/>
-                    </Viewbox>
-                </Grid>
+                <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                        <StackPanel VerticalAlignment="Center" Spacing="4">
+                            <TextBlock Text="Estimated federal income tax" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Text="Assumes year-to-date profit is your only income. Excludes self-employment tax, credits and payments."
+                                       TextWrapping="Wrap" Foreground="#586D82"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Filing status" Foreground="#455D73"/>
+                            <ComboBox ItemsSource="{x:Static vm:MainWindowViewModel.FilingOptions}"
+                                      SelectedItem="{Binding FilingStatus, Mode=TwoWay}" MinWidth="220"
+                                      AutomationProperties.Name="Federal filing status"/>
+                        </StackPanel>
+                        <Viewbox Grid.Column="2" StretchDirection="DownOnly" MaxWidth="220" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding EstimatedFederalTax.Total, StringFormat='{}{0:N2}', FallbackValue='Rates unavailable', TargetNullValue='Rates unavailable'}"
+                                       FontSize="25" FontWeight="SemiBold"/>
+                        </Viewbox>
+                    </Grid>
+                    <Expander Header="How the IRS brackets apply" HorizontalAlignment="Stretch"
+                              IsVisible="{Binding EstimatedFederalTax, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding EstimatedFederalTax.StandardDeduction, StringFormat='Standard deduction   {0:N2}'}"/>
+                            <TextBlock Text="{Binding EstimatedFederalTax.TaxableIncome, StringFormat='Taxable income   {0:N2}'}" FontWeight="SemiBold"/>
+                            <ItemsControl ItemsSource="{Binding EstimatedFederalTax.Portions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="accounting:FederalTaxPortion">
+                                        <Grid ColumnDefinitions="65,*,Auto">
+                                            <TextBlock Text="{Binding RatePercent, StringFormat='{}{0}%'}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Income, StringFormat='on {0:N2}'}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding Tax, StringFormat='{}{0:N2} tax'}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
             </Border>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding DashboardReady}">
                 <Border Classes="panel" Grid.Column="0">

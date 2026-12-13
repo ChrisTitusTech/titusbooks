@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using FinancialApp.Core.Accounting;
 using FinancialApp.Core.Api;
 using FinancialApp.Core.Application;
 using FinancialApp.Desktop.ViewModels;
@@ -283,12 +284,12 @@ public sealed class WorkspaceTests
     public void FederalTaxEstimateUsesNetIncomeAndClearsForNonUsdCompanies()
     {
         using var client = Client(path => path.Contains("/reports/")
-            ? Json(new ProfitAndLossReportSummary(Date, Date, [], [], 500, 100, 400))
+            ? Json(new ProfitAndLossReportSummary(Date, Date, [], [], 70_000, 3_400, 66_600))
             : Json(Array.Empty<AccountSummary>()));
         var model = Workspace(client, NavigationPage.Home);
-        Assert.Equal(100m, model.EstimatedFederalTax);
-        model.FederalTaxRatePercent = 12.5m;
-        Assert.Equal(50m, model.EstimatedFederalTax);
+        Assert.Equal(5_822m, model.EstimatedFederalTax?.Total);
+        model.FilingStatus = MainWindowViewModel.FilingOptions.Single(option => option.Status == FederalFilingStatus.MarriedJoint);
+        Assert.Equal(3_632m, model.EstimatedFederalTax?.Total);
         model.SelectedOrganization = Company() with { BaseCurrency = "CAD" };
         Assert.True(model.DashboardReady);
         Assert.False(model.ShowFederalTaxEstimate);

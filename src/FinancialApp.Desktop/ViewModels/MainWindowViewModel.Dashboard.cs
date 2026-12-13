@@ -28,12 +28,26 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EstimatedFederalTax))]
-    private decimal? federalTaxRatePercent = 25m;
+    private FilingOption filingStatus = FilingOptions[0];
+
+    public sealed record FilingOption(string Label, FederalFilingStatus Status)
+    {
+        public override string ToString() => Label;
+    }
+
+    public static IReadOnlyList<FilingOption> FilingOptions { get; } =
+    [
+        new("Single", FederalFilingStatus.Single),
+        new("Married filing jointly", FederalFilingStatus.MarriedJoint),
+        new("Married filing separately", FederalFilingStatus.MarriedSeparate),
+        new("Head of household", FederalFilingStatus.HeadOfHousehold),
+        new("Qualifying surviving spouse", FederalFilingStatus.QualifyingSurvivingSpouse)
+    ];
 
     public bool ShowFederalTaxEstimate => DashboardReady && SelectedOrganization?.BaseCurrency == "USD";
 
-    public decimal? EstimatedFederalTax => ShowFederalTaxEstimate
-        ? FederalTaxEstimate.Calculate(DashboardNetIncome, FederalTaxRatePercent)
+    public FederalTaxEstimate? EstimatedFederalTax => ShowFederalTaxEstimate && FilingStatus is not null
+        ? FederalTaxEstimate.Calculate(dashboardYear, DashboardNetIncome, FilingStatus.Status)
         : null;
 
     private int dashboardLoadVersion;
@@ -42,7 +56,9 @@ public sealed partial class MainWindowViewModel
 
     public ObservableCollection<AccountReportTotalSummary> DashboardExpenseCategories { get; } = [];
 
-    public string DashboardPeriod => $"{DateTime.Today:yyyy} year to date";
+    private int dashboardYear = DateTime.Today.Year;
+
+    public string DashboardPeriod => $"{dashboardYear} year to date";
 
     private async Task LoadDashboardAsync()
     {
@@ -67,6 +83,8 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
+            dashboardYear = report.EndDate.Year;
+            OnPropertyChanged(nameof(DashboardPeriod));
             DashboardIncome = report.TotalIncome;
             DashboardExpenses = report.TotalExpenses;
             DashboardNetIncome = report.NetIncome;
