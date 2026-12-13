@@ -101,7 +101,7 @@ public sealed class ShopifyTests
     public void SettlementComparison_IgnoresPresentationButDetectsTaxReallocation()
     {
         var prior = Assert.Single(ShopifyCsv.Settlements(Csv).Payouts);
-        var rows = prior.Items.Reverse().Select(i => i with { Order = "#123", Movement = "CHARGE" }).ToArray();
+        var rows = prior.Items.Reverse().Select(i => i with { Order = "#123", Movement = "CHARGE", Region = i.Region.ToLowerInvariant() }).ToArray();
         var next = prior with { Items = rows };
         Assert.True(prior.SameSettlement(next));
         rows[0] = rows[0] with { Tax = 1, Sales = rows[0].Sales - 1 };

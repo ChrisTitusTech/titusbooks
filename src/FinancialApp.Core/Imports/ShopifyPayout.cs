@@ -24,7 +24,7 @@ public sealed record ShopifyPayout(string Id, DateOnly Date, decimal Net, Shopif
     {
         static IEnumerable<ShopifyComponent> Financials(ShopifyPayout payout) => payout.Items
             .OrderBy(item => item.Reference, StringComparer.Ordinal)
-            .Select(item => item with { Order = null, Movement = null });
+            .Select(item => item with { Order = null, Movement = null, Region = item.Region.ToUpperInvariant() });
         return Id == other.Id && Date == other.Date && Net == other.Net &&
             Financials(this).SequenceEqual(Financials(other));
     }
