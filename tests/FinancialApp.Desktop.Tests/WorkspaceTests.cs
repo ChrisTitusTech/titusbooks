@@ -281,14 +281,16 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
-    public void FederalTaxEstimateUsesNetIncomeAndClearsForNonUsdCompanies()
+    public async Task FederalTaxEstimateUsesSettingsAfterNavigationAndClearsForNonUsdCompanies()
     {
         using var client = Client(path => path.Contains("/reports/")
             ? Json(new ProfitAndLossReportSummary(Date, Date, [], [], 70_000, 3_400, 66_600))
             : Json(Array.Empty<AccountSummary>()));
         var model = Workspace(client, NavigationPage.Home);
         Assert.Equal(5_822m, model.EstimatedFederalTax?.Total);
+        await model.NavigateCommand.ExecuteAsync("Setup");
         model.FilingStatus = MainWindowViewModel.FilingOptions.Single(option => option.Status == FederalFilingStatus.MarriedJoint);
+        await model.NavigateCommand.ExecuteAsync("Home");
         Assert.Equal(3_632m, model.EstimatedFederalTax?.Total);
         model.SelectedOrganization = Company() with { BaseCurrency = "CAD" };
         Assert.True(model.DashboardReady);

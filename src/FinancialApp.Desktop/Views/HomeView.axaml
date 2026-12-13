@@ -69,19 +69,13 @@
             </Grid>
             <Border Classes="panel" IsVisible="{Binding ShowFederalTaxEstimate}">
                 <StackPanel Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel VerticalAlignment="Center" Spacing="4">
                             <TextBlock Text="Estimated federal income tax" FontWeight="SemiBold" TextWrapping="Wrap"/>
                             <TextBlock Text="Assumes year-to-date profit is your only income. Excludes self-employment tax, credits and payments."
                                        TextWrapping="Wrap" Foreground="#586D82"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Filing status" Foreground="#455D73"/>
-                            <ComboBox ItemsSource="{x:Static vm:MainWindowViewModel.FilingOptions}"
-                                      SelectedItem="{Binding FilingStatus, Mode=TwoWay}" MinWidth="220"
-                                      AutomationProperties.Name="Federal filing status"/>
-                        </StackPanel>
-                        <Viewbox Grid.Column="2" StretchDirection="DownOnly" MaxWidth="220" VerticalAlignment="Center">
+                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" MaxWidth="220" VerticalAlignment="Center">
                             <TextBlock Text="{Binding EstimatedFederalTax.Total, StringFormat='{}{0:N2}', FallbackValue='Rates unavailable', TargetNullValue='Rates unavailable'}"
                                        FontSize="25" FontWeight="SemiBold"/>
                         </Viewbox>
@@ -89,6 +83,7 @@
                     <Expander Header="How the IRS brackets apply" HorizontalAlignment="Stretch"
                               IsVisible="{Binding EstimatedFederalTax, Converter={x:Static ObjectConverters.IsNotNull}}">
                         <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding FilingStatus.Label, StringFormat='Filing status   {0}'}"/>
                             <TextBlock Text="{Binding EstimatedFederalTax.StandardDeduction, StringFormat='Standard deduction   {0:N2}'}"/>
                             <TextBlock Text="{Binding EstimatedFederalTax.TaxableIncome, StringFormat='Taxable income   {0:N2}'}" FontWeight="SemiBold"/>
                             <ItemsControl ItemsSource="{Binding EstimatedFederalTax.Portions}">
