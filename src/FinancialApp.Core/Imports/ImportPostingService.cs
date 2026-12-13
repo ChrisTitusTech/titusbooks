@@ -52,6 +52,7 @@ public sealed class ImportPostingService
         var entries = new List<JournalEntry>(transactions.Count);
         Account? merchantFeeAccount = null;
         Account? bankFeeAccount = null;
+        IReadOnlyList<Account>? shopifyAccounts = null;
         foreach (var transaction in transactions)
         {
             if (sourceAccountId.HasValue && transaction.SourceAccountId is Guid savedId && sourceAccountId != savedId)
@@ -93,6 +94,12 @@ public sealed class ImportPostingService
             EnsureActive(categoryAccount);
             EnsureCurrency(transaction, sourceAccount);
             EnsureCurrency(transaction, categoryAccount);
+            if (transaction.Source == ShopifyPayout.Source)
+            {
+                shopifyAccounts ??= await accountRepository.ListByOrganizationAsync(organizationId, cancellationToken);
+                entries.Add(ShopifyPayout.Read(transaction).Entry(transaction, shopifyAccounts));
+                continue;
+            }
             Account? feeAccount = null;
             if (IsAtmWithdrawalWithFee(transaction) && IsCash(categoryAccount))
             {

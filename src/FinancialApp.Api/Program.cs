@@ -13,6 +13,17 @@ using FinancialApp.Importers;
 using FinancialApp.Reports;
 
 var builder = WebApplication.CreateBuilder(args);
+var storeSettings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+    ".config", "titusbooks", "shopify.json");
+if (File.Exists(storeSettings))
+{
+    var stores = new ConfigurationBuilder().AddJsonFile(storeSettings).Build();
+    foreach (var item in stores.GetSection("Shopify").AsEnumerable().Where(x => x.Value != null))
+        builder.Configuration[item.Key] = item.Value;
+}
+builder.Services.AddHttpClient<IShopifyReader, FinancialApp.Api.Imports.ShopifyReader>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    .RemoveAllLoggers();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -44,6 +55,7 @@ if (!string.IsNullOrWhiteSpace(postgresConnectionString))
         services.GetRequiredService<GenericCsvParser>(), services.GetRequiredService<IImportRepository>(),
         services.GetRequiredService<PayPalCsvParser>()));
     builder.Services.AddScoped<ImportPostingService>();
+    builder.Services.AddScoped<ShopifyImportService>();
     builder.Services.AddSingleton<CategorizationRuleEngine>();
 }
 
@@ -62,6 +74,7 @@ app.MapTransactionEndpoints();
 app.MapReportEndpoints();
 app.MapLedgerEndpoints();
 app.MapImportEndpoints();
+app.MapShopify();
 app.MapCategorizationRuleEndpoints();
 app.MapReconciliationEndpoints();
 

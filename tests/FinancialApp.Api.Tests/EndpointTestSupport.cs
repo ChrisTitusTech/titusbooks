@@ -75,6 +75,7 @@ internal static class EndpointTestSupport
                     services.AddSingleton<IImportRepository>(repositories);
                     services.AddSingleton<IImportPostingRepository>(repositories);
                     services.AddSingleton<ImportPostingService>();
+                    services.AddSingleton<ShopifyImportService>();
                     services.AddSingleton<ICategorizationRuleRepository>(repositories);
                     services.AddSingleton<CategorizationRuleEngine>();
                     services.AddSingleton<IReconciliationRepository>(repositories);

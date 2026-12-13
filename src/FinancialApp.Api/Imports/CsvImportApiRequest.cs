@@ -13,6 +13,8 @@ public sealed record CsvImportApiRequest(
     public async Task<CsvImportRequest> ToImportRequestAsync(
         Guid organizationId, IAccountRepository accounts, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(Source) || string.Equals(Source.Trim(), Core.Imports.ShopifyPayout.Source, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Use the Shopify tab to import payouts.");
         var account = await accounts.GetByIdAsync(organizationId, SourceAccountId, cancellationToken);
         if (account is not { IsActive: true, AccountType: AccountType.Asset or AccountType.Liability or AccountType.Equity })
         {

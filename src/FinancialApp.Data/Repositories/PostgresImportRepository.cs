@@ -247,7 +247,8 @@ public sealed partial class PostgresImportRepository : IImportRepository
                 fingerprint,
 
                 transfer_peer_id AS TransferPeerId,
-                auto_match_disabled AS AutoMatchDisabled
+                auto_match_disabled AS AutoMatchDisabled,
+                CASE WHEN source = 'Shopify Payments' THEN raw_payload::text END AS RawPayloadJson
             FROM imported_transactions
             WHERE organization_id = @OrganizationId
             ORDER BY posted_date DESC, created_at DESC, id
@@ -374,7 +375,8 @@ public sealed partial class PostgresImportRepository : IImportRepository
         Guid? MatchedRuleId,
         string Fingerprint,
         Guid? TransferPeerId,
-        bool AutoMatchDisabled)
+        bool AutoMatchDisabled,
+        string? RawPayloadJson)
     {
         public ImportedTransaction ToImportedTransaction()
         {
@@ -406,7 +408,8 @@ public sealed partial class PostgresImportRepository : IImportRepository
                 MatchedRuleId = MatchedRuleId,
                 Fingerprint = Fingerprint,
                 TransferPeerId = TransferPeerId,
-                AutoMatchDisabled = AutoMatchDisabled
+                AutoMatchDisabled = AutoMatchDisabled,
+                RawPayloadJson = RawPayloadJson
             };
         }
     }

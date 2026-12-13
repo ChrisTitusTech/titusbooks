@@ -41,7 +41,7 @@ public sealed record BankTransfer(ImportedTransaction Primary, Guid OtherAccount
     }
 
     private static bool Eligible(ImportedTransaction row) =>
-        row.SourceAccountId != null && row.Amount != 0 && row.TransferPeerId == null
+        row.Source != ShopifyPayout.Source && row.SourceAccountId != null && row.Amount != 0 && row.TransferPeerId == null
         && row.Status is ImportedTransactionStatus.Pending or ImportedTransactionStatus.Categorized
         && row.Transfer?.State is null or "possible" && row.FeeAmount is null or 0
         && row.Kind is ImportedTransactionKind.Other or ImportedTransactionKind.Transfer;
