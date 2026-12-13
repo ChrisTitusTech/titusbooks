@@ -28,6 +28,8 @@ The normal LAN API has no built-in authentication. Keep real statements off unse
 
 ### Shopify Payments and Shopify Balance
 
+New connection? Follow the [step-by-step Shopify server setup guide](docs/shopify-server-setup.md) for app creation, systemd configuration and a preview without posting.
+
 Open **Imports > Shopify**. Use one USD store per company. Choose **Create missing accounts** to add missing Shopify Balance (asset), Sales Income, Merchant Fees, Sales Tax Payable, Shopify Disputes (asset) and Shopify Marketplace Clearing (liability) accounts. This workflow assumes Shopify Payments deposits into that Balance account. Verify the destination and opening balances before posting.
 
 If you have a prepared worksheet, skip the store connection and choose **Preview settlement CSV**. For a direct connection, expand **How to connect your store** for the company-specific server settings. After configuring the API, choose **Refresh setup**. The configured label indicates settings are present. A successful preview verifies access. Find **Tax summary**, **Check order taxes** and **Check Balance CSV** under **Check taxes and Balance statements**.
