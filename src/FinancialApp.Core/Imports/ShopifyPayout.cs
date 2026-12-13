@@ -19,6 +19,16 @@ public sealed record ShopifyPayout(string Id, DateOnly Date, decimal Net, Shopif
     public const string MarketplaceAccount = "Shopify Marketplace Clearing";
     public const string Income = "Sales Income";
 
+    // CSV and GraphQL can supply different order labels and row ordering for the same movement.
+    public bool SameSettlement(ShopifyPayout other)
+    {
+        static IEnumerable<ShopifyComponent> Financials(ShopifyPayout payout) => payout.Items
+            .OrderBy(item => item.Reference, StringComparer.Ordinal)
+            .Select(item => item with { Order = null, Movement = null });
+        return Id == other.Id && Date == other.Date && Net == other.Net &&
+            Financials(this).SequenceEqual(Financials(other));
+    }
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Id) || Id.Length > 40 || !Id.All(char.IsAsciiDigit) ||

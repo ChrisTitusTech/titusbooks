@@ -97,6 +97,17 @@ public sealed class ShopifyTests
         }
     }
 
+    [Fact]
+    public void SettlementComparison_IgnoresPresentationButDetectsTaxReallocation()
+    {
+        var prior = Assert.Single(ShopifyCsv.Settlements(Csv).Payouts);
+        var rows = prior.Items.Reverse().Select(i => i with { Order = "#123", Movement = "CHARGE" }).ToArray();
+        var next = prior with { Items = rows };
+        Assert.True(prior.SameSettlement(next));
+        rows[0] = rows[0] with { Tax = 1, Sales = rows[0].Sales - 1 };
+        Assert.False(prior.SameSettlement(next));
+    }
+
     [Theory]
     [InlineData("92.20", "92.21")]
     [InlineData("USD", "EUR")]

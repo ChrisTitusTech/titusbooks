@@ -87,7 +87,7 @@ public sealed class ShopifyImportService(IShopifyReader reader, IImportRepositor
             {
                 duplicates++;
                 var prior = ShopifyPayout.Read(existing[payout.Id].First());
-                if (prior.Date != payout.Date || prior.Net != payout.Net || !prior.Items.SequenceEqual(payout.Items))
+                if (!prior.SameSettlement(payout))
                     warnings.Add($"Payout {payout.Id} differs from its prior import. Review it manually.");
                 continue;
             }
