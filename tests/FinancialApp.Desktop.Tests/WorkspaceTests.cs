@@ -12,6 +12,51 @@ public sealed class WorkspaceTests
     private static readonly DateOnly Date = new(2026, 6, 1);
 
     [Fact]
+    public async Task BankTransferUsesDedicatedActionAndNeverCreatesARuleOrSpreadsToSimilarRows()
+    {
+        var company = Company();
+        var checking = new AccountSummary(Guid.NewGuid(), company.Id, "Checking", "Asset", null, "USD", true);
+        var wallet = checking with { Id = Guid.NewGuid(), Name = "PayPal Balance" };
+        var expense = checking with { Id = Guid.NewGuid(), Name = "Supplies", AccountType = "Expense" };
+        var bank = new ImportedTransactionSummary(Guid.NewGuid(), null, "Bank", null, null, "other",
+            Date, "Example", -20, null, null, null, null, "USD", "pending", null, null, checking.Id);
+        var transfers = 0;
+        using var client = Client(path =>
+        {
+            if (path.EndsWith("/accounts")) return Json(new[] { checking, wallet, expense });
+            if (path.EndsWith("/bank-transfer"))
+            {
+                transfers++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+            if (path.EndsWith("/imports/transactions"))
+                return Json(new[] { bank, bank with { Id = Guid.NewGuid(), Amount = 20, SourceAccountId = wallet.Id } });
+            Assert.DoesNotContain("/categorize", path);
+            Assert.DoesNotContain("/rule", path);
+            return Json(Array.Empty<AccountSummary>());
+        });
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+            { SelectedOrganization = company };
+        await model.LoadAccountsAsync();
+        await model.LoadImportedTransactionsAsync();
+        model.ImportedTransactions[0].IsSelected = true;
+        model.SelectedImportCategory = model.ImportCategories.Single(a => a.Name == "Bank transfer");
+        Assert.Equal(wallet, Assert.Single(model.TransferAccounts));
+        await model.CreateRuleFromSelectedImportAsync();
+        await model.CategorizeSelectedImportsAsync();
+        Assert.Equal(0, transfers);
+        model.OtherTransferAccount = wallet;
+        await model.CategorizeSelectedImportsAsync();
+        Assert.Equal(1, transfers);
+        Assert.False(model.IsBankTransfer);
+        model.ToggleAllImportsCommand.Execute(null);
+        model.SelectedImportCategory = model.ImportCategories.First();
+        Assert.False(model.ShowOtherAccount);
+        await model.CategorizeSelectedImportsAsync();
+        Assert.Equal(2, transfers);
+    }
+
+    [Fact]
     public async Task RuleManagerShowsLinkedCountsAndInvalidatesPreviewWhenEdited()
     {
         var company = Company();

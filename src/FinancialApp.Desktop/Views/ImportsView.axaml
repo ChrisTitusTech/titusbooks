@@ -262,7 +262,7 @@
                       ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" RowSpacing="5">
                     <StackPanel Spacing="3">
                         <TextBlock Text="Category" FontSize="12" Foreground="#475569"/>
-                        <ComboBox PlaceholderText="Choose category" ItemsSource="{Binding ActiveAccounts}"
+                        <ComboBox PlaceholderText="Choose category" ItemsSource="{Binding ImportCategories}"
                                   SelectedItem="{Binding SelectedImportCategory}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="api:AccountSummary">
@@ -272,12 +272,24 @@
                         </ComboBox>
                     </StackPanel>
                     <Button Grid.Row="0" Grid.Column="1" VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+                            IsVisible="{Binding !IsBankTransfer}"
                             Command="{Binding CreateRuleFromSelectedImportCommand}"
                             Content="Create + apply rule"
                             ToolTip.Tip="Apply to matching pending transactions and future imports. Existing categories stay unchanged."
                             Background="White"
                             Foreground="#087868"
                             BorderBrush="#87B7C9"/>
+                    <StackPanel Grid.Column="1" Spacing="3" Width="166" IsVisible="{Binding ShowOtherAccount}">
+                        <TextBlock Text="Other account" FontSize="12" Foreground="#475569"/>
+                        <ComboBox PlaceholderText="Choose account" ItemsSource="{Binding TransferAccounts}"
+                                  SelectedItem="{Binding OtherTransferAccount}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="api:AccountSummary">
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
                     <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
                         <TextBlock Text="Posting account" FontSize="12" Foreground="#475569"/>
                         <TextBox IsVisible="{Binding !NeedsLegacyAccount}" IsReadOnly="True"
@@ -295,14 +307,14 @@
                     </StackPanel>
                     <Button Grid.Row="0" Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
                             Command="{Binding CategorizeSelectedImportsCommand}"
-                            Content="Categorize + similar"
-                            ToolTip.Tip="Apply to checked rows and similar uncategorized transactions in the same account."/>
+                            Content="{Binding CategorizeLabel}"
+                            ToolTip.Tip="Categories can apply to similar rows. Bank transfers apply only to the checked movement."/>
                     <CheckBox Grid.Row="1" Grid.Column="1" Content="Select all" VerticalAlignment="Bottom"
                               IsEnabled="{Binding CanSelectAll}" IsChecked="{Binding AllChecked, Mode=OneWay}"
                               Command="{Binding ToggleAllImportsCommand}"
                               ToolTip.Tip="Check or clear all selectable rows in this view."/>
                     <Button Grid.Row="1" Grid.Column="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Classes="primary"
-                            Command="{Binding PostSelectedImportsCommand}"
+                            IsVisible="{Binding !IsBankTransfer}" Command="{Binding PostSelectedImportsCommand}"
                             IsEnabled="{Binding CanPostSelected}" Content="{Binding PostLabel}"/>
                 </Grid>
                 <Border Grid.Row="3"
@@ -345,7 +357,7 @@
                                            Text="{Binding Amount, StringFormat='{}{0:N2}'}"
                                            HorizontalAlignment="Right"
                                            Foreground="#334155"/>
-                                <TextBlock Grid.Column="3" Text="{Binding CategoryName}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="3" Text="{Binding CategoryName}" ToolTip.Tip="{Binding CategoryName}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="5" Text="{Binding Transaction.Currency}"/>
                                 <TextBlock Grid.Column="7" Text="{Binding SourceAccountName}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="6" Text="{Binding StatusLabel}" Foreground="#475569"/>

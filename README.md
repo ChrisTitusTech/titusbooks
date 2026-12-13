@@ -47,6 +47,14 @@ Open **Imports > Rules** to search by name, condition or category and filter act
 
 **Preview** shows pending matches for the current editor settings. **Save rule** affects future imports. To categorize existing pending matches with this specific rule, save it, preview again, then select **Apply to previewed rows**. Existing classifications and posted transactions stay unchanged. The linked count shows transactions that still reference that rule. Disable a linked rule by clearing **Enabled** and saving. Only unused rules can be deleted.
 
+### Bank transfer category
+
+In **Imports > Review inbox**, use **Bank transfer** for money moving between your own asset accounts. This action does not create an income or expense account, apply to similar rows, or post automatically.
+
+- If both sides are pending, verify the amounts and dates, check both rows, choose **Bank transfer**, then **Match transfer**. The accounts must differ, the currency must match, and the amounts must be opposite within five days. One row moves to **Ready to post** and the other becomes a duplicate.
+- If only one side was imported, check it, choose **Bank transfer**, select **Other account**, then **Set transfer**. For a Checking withdrawal funding PayPal, choose **PayPal Balance**. For the PayPal deposit, choose **Checking**.
+- Post the retained row once in **Ready to post**. If already recorded, leave the opposite entry unposted. Categorize any separate PayPal purchase on its own.
+
 ### Checking and PayPal transfers
 
 Import the Bank of America and PayPal CSVs in either order using the Checking and PayPal Balance accounts. TitusBooks checks pending rows for opposite amounts in the same currency within five calendar days. A unique pair with a PayPal bank descriptor or transaction reference is matched automatically. The PayPal transfer is categorized against Checking, the bank copy becomes a duplicate, and the merchant purchase stays separate. Matching never posts a journal entry.

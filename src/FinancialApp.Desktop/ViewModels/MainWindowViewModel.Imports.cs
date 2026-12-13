@@ -348,6 +348,11 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (IsBankTransfer)
+            {
+                await StageBankTransferAsync(apiClient, SelectedOrganization.Id, selectedIds);
+                return;
+            }
             var category = SelectedImportCategory;
             var result = await apiClient.CategorizeImportedTransactionsAsync(
                 SelectedOrganization.Id,
@@ -377,9 +382,9 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        if (SelectedImportCategory is null)
+        if (SelectedImportCategory is null || IsBankTransfer)
         {
-            NotifyInbox("Select a category for the rule.", true);
+            NotifyInbox("Select a non-transfer category for the rule.", true);
             return;
         }
 
@@ -456,6 +461,7 @@ public sealed partial class MainWindowViewModel
             : sources.Any(row => row.Transaction.SourceAccountId is null) ? "Select unassigned rows separately"
             : string.Join(", ", sources.Select(row => row.SourceAccountName));
         UpdatePostingSelection(selected.Count, ready);
+        UpdateBankTransferOptions(selected);
     }
 
     public bool ShowMatchTransfer => SelectedImportStatusFilter == "Possible Transfers"
@@ -674,9 +680,13 @@ public sealed partial class MainWindowViewModel
 
     private void SetImportAccountNames(ImportInboxItemViewModel row)
     {
-        row.CategoryName = Accounts.FirstOrDefault(account => account.Id == row.CategoryAccountId)?.Name;
-        row.SourceAccountName = row.Transaction.SourceAccountId is Guid id
-            ? Accounts.FirstOrDefault(account => account.Id == id)?.Name ?? "Unavailable"
+        var target = Accounts.FirstOrDefault(account => account.Id == row.CategoryAccountId);
+        var source = Accounts.FirstOrDefault(account => account.Id == row.Transaction.SourceAccountId);
+        row.CategoryName = source?.AccountType == "Asset" && target?.AccountType == "Asset"
+            && row.Transaction.Kind is "transfer" or "other" && row.Transaction.FeeAmount is null or 0
+            ? $"Bank transfer\n{target.Name}" : target?.Name;
+        row.SourceAccountName = row.Transaction.SourceAccountId != null
+            ? source?.Name ?? "Unavailable"
             : "Unassigned";
     }
 }

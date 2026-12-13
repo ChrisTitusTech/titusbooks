@@ -244,6 +244,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshAccountOptions()
     {
         OnPropertyChanged(nameof(ActiveAccounts));
+        OnPropertyChanged(nameof(ImportCategories));
         foreach (var row in ImportedTransactions)
         {
             SetImportAccountNames(row);
