@@ -4,7 +4,7 @@
 
 TitusBooks is a multi-platform bookkeeping desktop app on an Avalonia + ASP.NET Core + .NET 10 + PostgreSQL foundation.
 
-TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV report export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization, reconciliation, adjusting entries, financial statements and period locks.
+TitusBooks supports organization and account setup, manual expense/income/transfer posting, account registers, financial reports, CSV and P&L PDF export, generic and Bank of America CSV staging, PayPal CSV normalization, categorization, reconciliation, adjusting entries, financial statements and period locks.
 
 ## Private CSV trial on Linux
 
@@ -91,6 +91,12 @@ In **Review inbox**, select **More** and choose a filter.
 - **Matched Transfers** shows both sides of new matches and previously posted transfers. Check only the categorized PayPal side to post. Before posting, check either side and choose **Undo match** to return both to Pending for manual review.
 - **Possible Transfers** shows repeated amounts and weaker evidence. Compare dates, descriptions and amounts, then check the two corresponding rows and choose **Match pair**. An undone pair can be confirmed again here.
 - **Refunds and Reversals** flags refunds and reversed funding. An ACH reversal releases an unposted match. Review any posted transfer against the statement before correcting the ledger.
+
+### Profit and Loss
+
+In **Reports**, select **Profit and Loss**. Set inclusive dates or use a date shortcut, optionally select **Compare with the same dates last year**, then choose **Run report**. This month and Year to date end today. The comparison shifts both dates back one year, with February 29 falling on February 28.
+
+The statement groups posted activity by account. Change is the current amount minus last year's amount. Percentages and net margin use current income and show N/A when income is zero or negative. **Export PDF** saves the displayed statement with its comparison. **Export CSV** retrieves the selected period only.
 
 ### Ledger and journal
 

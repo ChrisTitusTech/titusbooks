@@ -12,10 +12,17 @@ public sealed class AvaloniaReportFileSaver : IReportFileSaver
         this.storageProviderAccessor = storageProviderAccessor;
     }
 
-    public async Task<bool> SaveAsync(
+    public Task<bool> SaveAsync(
         string suggestedFileName,
         string content,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SaveFileAsync(suggestedFileName, Encoding.UTF8.GetBytes(content), "csv", "text/csv", cancellationToken);
+
+    public Task<bool> SavePdfAsync(string suggestedFileName, byte[] content, CancellationToken cancellationToken = default) =>
+        SaveFileAsync(suggestedFileName, content, "pdf", "application/pdf", cancellationToken);
+
+    private async Task<bool> SaveFileAsync(string suggestedFileName, byte[] content, string extension,
+        string mimeType, CancellationToken cancellationToken)
     {
         var storageProvider = storageProviderAccessor();
         if (storageProvider is null)
@@ -27,13 +34,13 @@ public sealed class AvaloniaReportFileSaver : IReportFileSaver
         {
             Title = "Export report",
             SuggestedFileName = suggestedFileName,
-            DefaultExtension = "csv",
+            DefaultExtension = extension,
             FileTypeChoices =
             [
-                new FilePickerFileType("CSV file")
+                new FilePickerFileType($"{extension.ToUpperInvariant()} file")
                 {
-                    Patterns = ["*.csv"],
-                    MimeTypes = ["text/csv"]
+                    Patterns = [$"*.{extension}"],
+                    MimeTypes = [mimeType]
                 }
             ]
         });
@@ -44,8 +51,12 @@ public sealed class AvaloniaReportFileSaver : IReportFileSaver
         }
 
         await using var stream = await file.OpenWriteAsync();
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        await writer.WriteAsync(content.AsMemory(), cancellationToken);
+        if (stream.CanSeek)
+        {
+            stream.SetLength(0);
+        }
+
+        await stream.WriteAsync(content, cancellationToken);
         return true;
     }
 }

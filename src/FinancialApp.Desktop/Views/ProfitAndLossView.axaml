@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FinancialApp.Desktop.ViewModels"
+             x:Class="FinancialApp.Desktop.Views.ProfitAndLossView"
+             x:DataType="vm:ProfitAndLossStatement">
+    <UserControl.Styles>
+        <Style Selector="StackPanel.metric TextBlock">
+            <Setter Property="Foreground" Value="#C8DBE9"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="StackPanel.metric TextBlock.value">
+            <Setter Property="FontSize" Value="23"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="StackPanel.metric TextBlock.result">
+            <Setter Property="Foreground" Value="#72E6BF"/>
+        </Style>
+        <Style Selector="StackPanel.metric TextBlock.loss">
+            <Setter Property="Foreground" Value="#FFB4A7"/>
+        </Style>
+        <Style Selector="Border.total">
+            <Setter Property="Background" Value="#E6EFF4"/>
+        </Style>
+        <Style Selector="Border.total TextBlock">
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+        <Style Selector="Border.line:pointerover">
+            <Setter Property="Background" Value="#EDF9F5"/>
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+        <Border Background="#122C40" CornerRadius="10" Padding="20,15">
+            <Grid ColumnDefinitions="*,*,*,0.75*" ColumnSpacing="16">
+                <StackPanel Classes="metric" Spacing="5">
+                    <TextBlock Text="Total income"/>
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <TextBlock Classes="value" Text="{Binding Income.Value}"/>
+                    </Viewbox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Classes="metric" Spacing="5">
+                    <TextBlock Text="Total expenses"/>
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <TextBlock Classes="value" Text="{Binding Expenses.Value}"/>
+                    </Viewbox>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Classes="metric" Spacing="5">
+                    <TextBlock Text="{Binding Net.Name}"/>
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <TextBlock Classes="value result" Classes.loss="{Binding IsLoss}" Text="{Binding Net.Value}"/>
+                    </Viewbox>
+                </StackPanel>
+                <StackPanel Grid.Column="3" Classes="metric" Spacing="5">
+                    <TextBlock Text="Net margin"/>
+                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                        <TextBlock Classes="value result" Classes.loss="{Binding IsLoss}" Text="{Binding Net.Share}"/>
+                    </Viewbox>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="2,14,2,10">
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding Period}" Classes="section"/>
+                <TextBlock Text="{Binding Comparison}" IsVisible="{Binding Comparing}" Foreground="#52687D"/>
+                <TextBlock Text="No income or expense activity for these dates." IsVisible="{Binding Empty}"/>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding Context}" VerticalAlignment="Center" Foreground="#52687D"/>
+        </Grid>
+        <Border Grid.Row="2" Background="White" CornerRadius="8,8,0,0" Padding="14,10">
+            <Grid ColumnDefinitions="*,112,Auto,Auto,138">
+                <TextBlock Text="Account"/>
+                <TextBlock Grid.Column="1" Text="% of income" HorizontalAlignment="Right"/>
+                <TextBlock Grid.Column="2" Width="128" Text="Last year" TextAlignment="Right" IsVisible="{Binding Comparing}"/>
+                <TextBlock Grid.Column="3" Width="128" Text="Change" TextAlignment="Right" IsVisible="{Binding Comparing}"/>
+                <TextBlock Grid.Column="4" Text="Current" HorizontalAlignment="Right"/>
+            </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="3" Background="White" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StatementLine">
+                        <Border Classes.total="{Binding IsTotal}" Classes.line="{Binding !IsTotal}"
+                                Padding="14,10" BorderBrush="#EAF0F4" BorderThickness="0,0,0,1">
+                            <Grid ColumnDefinitions="*,112,Auto,Auto,138">
+                                <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                                <Grid Grid.Column="1" RowDefinitions="Auto,Auto" RowSpacing="3">
+                                    <TextBlock Text="{Binding Share}" HorizontalAlignment="Right" Foreground="#425F72"/>
+                                    <ProgressBar Grid.Row="1" MinWidth="0" MinHeight="0" Value="{Binding Bar}" Height="3" Width="92" HorizontalAlignment="Right"
+                                                 Foreground="#0C9984" Background="#E1EAEF" IsVisible="{Binding !IsTotal}"/>
+                                </Grid>
+                                <Viewbox Grid.Column="2" Width="128" StretchDirection="DownOnly" IsVisible="{Binding Comparing}" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding LastYear}" Foreground="#52687D" Margin="8,0,0,0"/>
+                                </Viewbox>
+                                <Viewbox Grid.Column="3" Width="128" StretchDirection="DownOnly" IsVisible="{Binding Comparing}" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding Change}" Margin="8,0,0,0"/>
+                                </Viewbox>
+                                <Viewbox Grid.Column="4" StretchDirection="DownOnly" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding Value}" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                </Viewbox>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

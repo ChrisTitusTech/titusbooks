@@ -1,11 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FinancialApp.Desktop.ViewModels"
+             xmlns:views="using:FinancialApp.Desktop.Views"
              x:Class="FinancialApp.Desktop.Views.ReportsView"
              x:DataType="vm:MainWindowViewModel">
     <Grid RowDefinitions="Auto,Auto,*"
           RowSpacing="10">
-        <Grid ColumnDefinitions="220,150,150,Auto,Auto"
+        <Grid ColumnDefinitions="*,125,125,Auto,Auto,Auto"
               ColumnSpacing="10">
             <StackPanel Spacing="4">
                 <TextBlock Text="Report"
@@ -23,21 +24,39 @@
                 <TextBox Text="{Binding ReportEndDate}"/>
             </StackPanel>
             <Button Classes="primary" Grid.Column="3"
-                    MinWidth="105"
+                    MinWidth="90"
                     Margin="0,20,0,0"
                     Command="{Binding LoadReportCommand}"
                     Content="Run report"/>
             <Button Grid.Column="4"
-                    MinWidth="105"
+                    MinWidth="90"
                     Margin="0,20,0,0"
                     Command="{Binding ExportReportCommand}"
                     Content="Export CSV"
                     Background="White"
                     Foreground="#0F172A"
                     BorderBrush="#C5D1DD"/>
+            <Button Grid.Column="5" Classes="primary" Margin="0,20,0,0"
+                    IsVisible="{Binding IsProfitAndLoss}" Command="{Binding ExportPdfCommand}" Content="Export PDF"/>
         </Grid>
-
-        <Grid Grid.Row="1" IsVisible="{Binding ReportReady}"
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding IsProfitAndLoss}">
+            <CheckBox IsChecked="{Binding CompareLastYear}" Content="Compare with the same dates last year"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <Button Command="{Binding SetReportPeriodCommand}" CommandParameter="Month" Content="This month"/>
+                <Button Command="{Binding SetReportPeriodCommand}" CommandParameter="Previous" Content="Last month"/>
+                <Button Command="{Binding SetReportPeriodCommand}" CommandParameter="Year" Content="Year to date"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock Grid.Row="2" IsVisible="{Binding !ReportReady}" Text="Run the report to see totals for these dates." Foreground="#52687D"/>
+        <ContentControl Grid.Row="2" Content="{Binding Statement}" IsVisible="{Binding Statement, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:ProfitAndLossStatement">
+                    <views:ProfitAndLossView/>
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+        <Grid Grid.Row="1" IsVisible="{Binding BreakdownReady}"
               ColumnDefinitions="*,*,*"
               ColumnSpacing="12">
             <Border Padding="14"
@@ -83,8 +102,7 @@
             </Border>
         </Grid>
 
-        <TextBlock Grid.Row="1" IsVisible="{Binding !ReportReady}" Text="Run the report to see totals for these dates." Foreground="#52687D"/>
-        <Grid Grid.Row="2"
+        <Grid Grid.Row="2" IsVisible="{Binding BreakdownReady}"
               RowDefinitions="31,*">
             <Border Background="#E5EDF3"
                     BorderBrush="#CBD5E1"

@@ -10,9 +10,14 @@ namespace FinancialApp.Desktop.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BreakdownReady))]
     private bool reportReady;
 
+    public bool BreakdownReady => ReportReady && !IsProfitAndLoss;
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProfitAndLoss))]
+    [NotifyPropertyChangedFor(nameof(BreakdownReady))]
     private string selectedReport = "Profit and Loss";
 
     [ObservableProperty]
@@ -41,6 +46,15 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private decimal reportResultAmount;
 
+    public bool IsProfitAndLoss => SelectedReport == "Profit and Loss";
+
+    [ObservableProperty]
+    private bool compareLastYear;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExportPdfCommand))]
+    private ProfitAndLossStatement? statement;
+
     private readonly IReportFileSaver? reportFileSaver;
 
     private int reportLoadVersion;
@@ -53,6 +67,22 @@ public sealed partial class MainWindowViewModel
         "Expenses by Category",
         "Income by Source"
     ];
+
+    [RelayCommand]
+    private void SetReportPeriod(string period)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var start = period switch
+        {
+            "Previous" => month.AddMonths(-1),
+            "Year" => new DateOnly(today.Year, 1, 1),
+            _ => month
+        };
+        var end = period == "Previous" ? month.AddDays(-1) : today;
+        ReportStartDate = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        ReportEndDate = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
 
     [RelayCommand]
     public async Task LoadReportAsync()
@@ -93,12 +123,29 @@ public sealed partial class MainWindowViewModel
                         return;
                     }
 
+                    ProfitAndLossReportSummary? previous = null;
+                    if (CompareLastYear)
+                    {
+                        if (startDate.Year == 1)
+                        {
+                            WorkspaceMessage = "Choose a later start date to compare with last year.";
+                            return;
+                        }
+
+                        previous = await apiClient.GetProfitAndLossAsync(organizationId, startDate.AddYears(-1), endDate.AddYears(-1));
+                        if (version != reportLoadVersion)
+                        {
+                            return;
+                        }
+                    }
+
+                    Statement = new ProfitAndLossStatement(SelectedOrganization!, report, previous);
                     DisplayProfitAndLoss(report);
                     break;
             }
 
             ReportReady = true;
-            WorkspaceMessage = ReportRows.Count == 0
+            WorkspaceMessage = (Statement?.Empty ?? (ReportRows.Count == 0))
                 ? "The selected report has no activity for this date range."
                 : $"{SelectedReport} loaded.";
         }
@@ -143,6 +190,36 @@ public sealed partial class MainWindowViewModel
         catch (Exception exception) when (IsApiError(exception) || exception is IOException)
         {
             ShowError(exception);
+        }
+    }
+
+    private bool CanExportPdf => Statement is not null;
+
+    [RelayCommand(CanExecute = nameof(CanExportPdf))]
+    public async Task ExportPdfAsync()
+    {
+        if (Statement is not { } snapshot || reportFileSaver is null)
+        {
+            WorkspaceMessage = "Run Profit and Loss before exporting a PDF.";
+            return;
+        }
+
+        try
+        {
+            var pdf = await Task.Run(() => ProfitAndLossPdf.Render(snapshot));
+            if (Statement != snapshot)
+            {
+                return;
+            }
+
+            var report = snapshot.Current;
+            var saved = await reportFileSaver.SavePdfAsync(
+                $"profit-and-loss-{report.StartDate:yyyy-MM-dd}-to-{report.EndDate:yyyy-MM-dd}.pdf", pdf);
+            WorkspaceMessage = saved ? "PDF exported." : "PDF export canceled.";
+        }
+        catch (Exception)
+        {
+            WorkspaceMessage = "Could not export the PDF. Check the destination and try again.";
         }
     }
 
@@ -215,6 +292,8 @@ public sealed partial class MainWindowViewModel
         ReportResultAmount = report.Total;
     }
 
+    partial void OnCompareLastYearChanged(bool value) => ClearReport();
+
     partial void OnSelectedReportChanged(string value) => ClearReport();
 
     partial void OnReportStartDateChanged(string value) => ClearReport();
@@ -227,6 +306,7 @@ public sealed partial class MainWindowViewModel
         ReportPrimaryLabel = "Total income";
         ReportSecondaryLabel = "Total expenses";
         ReportResultLabel = "Net income";
+        Statement = null;
         ReportReady = false;
         ReportRows.Clear();
         ReportPrimaryAmount = 0;
