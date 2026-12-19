@@ -68,18 +68,50 @@
                 </Border>
             </Grid>
             <Border Classes="panel" IsVisible="{Binding ShowFederalTaxEstimate}">
-                <StackPanel Spacing="8">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel VerticalAlignment="Center" Spacing="4">
-                            <TextBlock Text="Estimated federal income tax" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <TextBlock Text="Assumes year-to-date profit is your only income. Excludes self-employment tax, credits and payments."
-                                       TextWrapping="Wrap" Foreground="#586D82"/>
+                <StackPanel Spacing="10">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Estimated federal income tax" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="Assumes year-to-date profit is your only income. Excludes self-employment tax and credits. Payments come from Federal Income Tax Payments."
+                                   TextWrapping="Wrap" Foreground="#586D82"/>
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Text="Estimated tax" Foreground="#455D73" FontWeight="SemiBold"/>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding EstimatedFederalTax.Total, StringFormat='{}{0:N2}', FallbackValue='Rates unavailable', TargetNullValue='Rates unavailable'}"
+                                           FontSize="23" FontWeight="SemiBold"/>
+                            </Viewbox>
                         </StackPanel>
-                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" MaxWidth="220" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding EstimatedFederalTax.Total, StringFormat='{}{0:N2}', FallbackValue='Rates unavailable', TargetNullValue='Rates unavailable'}"
-                                       FontSize="25" FontWeight="SemiBold"/>
-                        </Viewbox>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Estimated tax payments" Foreground="#455D73" FontWeight="SemiBold"/>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding DashboardEstimatedTaxPayments, StringFormat='{}{0:N2}'}"
+                                           FontSize="23" FontWeight="SemiBold" Foreground="#087868"/>
+                            </Viewbox>
+                            <TextBlock Text="{Binding EstimatedTaxPaymentsCaption}" Foreground="#586D82" FontSize="12"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                            <TextBlock Text="{Binding EstimatedTaxBalanceLabel}" Foreground="#455D73" FontWeight="SemiBold"/>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding EstimatedTaxBalance.DisplayAmount, StringFormat='{}{0:N2}', FallbackValue='Rates unavailable', TargetNullValue='Rates unavailable'}"
+                                           FontSize="23" FontWeight="SemiBold"/>
+                            </Viewbox>
+                        </StackPanel>
                     </Grid>
+                    <Expander Header="Estimated tax payments" HorizontalAlignment="Stretch"
+                              IsVisible="{Binding DashboardTaxPayments.Count}">
+                        <ItemsControl ItemsSource="{Binding DashboardTaxPayments}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="accounting:FederalTaxPayment">
+                                    <Grid ColumnDefinitions="100,*,Auto" ColumnSpacing="10" Margin="0,3">
+                                        <TextBlock Text="{Binding Date}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Memo}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Amount, StringFormat='{}{0:N2}'}" FontWeight="SemiBold"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
                     <Expander Header="How the IRS brackets apply" HorizontalAlignment="Stretch"
                               IsVisible="{Binding EstimatedFederalTax, Converter={x:Static ObjectConverters.IsNotNull}}">
                         <StackPanel Spacing="6">

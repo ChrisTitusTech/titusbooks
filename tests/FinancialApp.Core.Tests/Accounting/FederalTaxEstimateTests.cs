@@ -58,4 +58,54 @@ public sealed class FederalTaxEstimateTests
     [Fact]
     public void DoesNotReuseRatesForAnotherYear() =>
         Assert.Null(FederalTaxEstimate.Calculate(2027, 100_000, FederalFilingStatus.Single));
+
+    [Theory]
+    [InlineData("Federal Income Tax Payments", true)]
+    [InlineData("  estimated tax payments  ", true)]
+    [InlineData("Federal Estimated Tax Payments", true)]
+    [InlineData("Estimated Federal Tax Payments", true)]
+    [InlineData("IRS Estimated Tax Payments", true)]
+    [InlineData("Taxes and Licenses", false)]
+    [InlineData("Sales Tax Payable", false)]
+    [InlineData("Shopify Sales Tax Reserve", false)]
+    [InlineData("", false)]
+    public void MatchesOnlyFederalEstimatedTaxPaymentAccounts(string accountName, bool expected) =>
+        Assert.Equal(expected, FederalTaxPayments.IsPaymentAccount(accountName));
+
+    [Fact]
+    public void SummarizesPaymentsNetOfCreditsAndOrdersNewestFirst()
+    {
+        var summary = FederalTaxPayments.Summarize([
+            FederalTaxPayment.FromRegisterLine(new(2026, 4, 15), "Q1 estimated payment", 5_000m, 0m),
+            FederalTaxPayment.FromRegisterLine(new(2026, 6, 15), "Zero entry", 0m, 0m),
+            FederalTaxPayment.FromRegisterLine(new(2026, 9, 15), "Q3 estimated payment", 7_500m, 0m),
+            FederalTaxPayment.FromRegisterLine(new(2026, 10, 1), "IRS adjustment credit", 0m, 500m)
+        ]);
+
+        Assert.Equal(12_000m, summary.TotalPaid);
+        Assert.Equal(3, summary.Payments.Count);
+        Assert.Equal(new DateOnly(2026, 10, 1), summary.Payments[0].Date);
+        Assert.Equal(-500m, summary.Payments[0].Amount);
+        Assert.Equal(new DateOnly(2026, 9, 15), summary.Payments[1].Date);
+        Assert.Equal(new DateOnly(2026, 4, 15), summary.Payments[2].Date);
+    }
+
+    [Fact]
+    public void BalanceAfterCalculatesRemainingOrOverpayment()
+    {
+        var estimate = FederalTaxEstimate.Calculate(2026, 66_600m, FederalFilingStatus.Single)!;
+        Assert.Equal(5_822m, estimate.Total);
+
+        var remaining = estimate.BalanceAfter(2_000m);
+        Assert.False(remaining.IsOverpaid);
+        Assert.Equal(3_822m, remaining.Remaining);
+        Assert.Equal(0m, remaining.Overpayment);
+        Assert.Equal(3_822m, remaining.DisplayAmount);
+
+        var overpaid = estimate.BalanceAfter(6_500m);
+        Assert.True(overpaid.IsOverpaid);
+        Assert.Equal(0m, overpaid.Remaining);
+        Assert.Equal(678m, overpaid.Overpayment);
+        Assert.Equal(678m, overpaid.DisplayAmount);
+    }
 }

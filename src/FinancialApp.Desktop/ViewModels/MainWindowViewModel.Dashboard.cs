@@ -8,7 +8,11 @@ namespace FinancialApp.Desktop.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowFederalTaxEstimate), nameof(EstimatedFederalTax))]
+    [NotifyPropertyChangedFor(
+        nameof(ShowFederalTaxEstimate),
+        nameof(EstimatedFederalTax),
+        nameof(EstimatedTaxBalance),
+        nameof(EstimatedTaxBalanceLabel))]
     private bool dashboardReady;
 
     [ObservableProperty]
@@ -23,11 +27,23 @@ public sealed partial class MainWindowViewModel
     private decimal dashboardExpenses;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EstimatedFederalTax))]
+    [NotifyPropertyChangedFor(
+        nameof(EstimatedFederalTax),
+        nameof(EstimatedTaxBalance),
+        nameof(EstimatedTaxBalanceLabel))]
     private decimal dashboardNetIncome;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EstimatedFederalTax))]
+    [NotifyPropertyChangedFor(
+        nameof(EstimatedTaxBalance),
+        nameof(EstimatedTaxBalanceLabel))]
+    private decimal dashboardEstimatedTaxPayments;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(EstimatedFederalTax),
+        nameof(EstimatedTaxBalance),
+        nameof(EstimatedTaxBalanceLabel))]
     private FilingOption filingStatus = FilingOptions[0];
 
     public sealed record FilingOption(string Label, FederalFilingStatus Status)
@@ -50,11 +66,26 @@ public sealed partial class MainWindowViewModel
         ? FederalTaxEstimate.Calculate(dashboardYear, DashboardNetIncome, FilingStatus.Status)
         : null;
 
+    public FederalTaxBalance? EstimatedTaxBalance => EstimatedFederalTax?.BalanceAfter(DashboardEstimatedTaxPayments);
+
+    public string EstimatedTaxBalanceLabel => EstimatedTaxBalance?.IsOverpaid == true
+        ? "Estimated overpayment"
+        : "Remaining estimated tax";
+
+    public string EstimatedTaxPaymentsCaption => DashboardTaxPayments.Count switch
+    {
+        0 => "No payments recorded this year",
+        1 => "1 payment recorded",
+        var count => $"{count} payments recorded"
+    };
+
     private int dashboardLoadVersion;
 
     public ObservableCollection<AccountReportTotalSummary> DashboardIncomeSources { get; } = [];
 
     public ObservableCollection<AccountReportTotalSummary> DashboardExpenseCategories { get; } = [];
+
+    public ObservableCollection<FederalTaxPayment> DashboardTaxPayments { get; } = [];
 
     private int dashboardYear = DateTime.Today.Year;
 
@@ -99,6 +130,41 @@ public sealed partial class MainWindowViewModel
                 DashboardExpenseCategories.Add(account);
             }
 
+            if (organization.BaseCurrency == "USD")
+            {
+                var accounts = await apiClient.ListAccountsAsync(organization.Id);
+                if (loadVersion != dashboardLoadVersion)
+                {
+                    return;
+                }
+
+                var paymentEntries = new List<FederalTaxPayment>();
+                foreach (var account in accounts.Where(account => FederalTaxPayments.IsPaymentAccount(account.Name)))
+                {
+                    var register = await apiClient.ListRegisterAsync(
+                        organization.Id,
+                        account.Id,
+                        startDate,
+                        endDate);
+                    if (loadVersion != dashboardLoadVersion)
+                    {
+                        return;
+                    }
+
+                    paymentEntries.AddRange(register.Select(entry =>
+                        FederalTaxPayment.FromRegisterLine(entry.EntryDate, entry.Memo, entry.Debit, entry.Credit)));
+                }
+
+                var paymentSummary = FederalTaxPayments.Summarize(paymentEntries);
+                DashboardEstimatedTaxPayments = paymentSummary.TotalPaid;
+                foreach (var payment in paymentSummary.Payments)
+                {
+                    DashboardTaxPayments.Add(payment);
+                }
+
+                OnPropertyChanged(nameof(EstimatedTaxPaymentsCaption));
+            }
+
             DashboardReady = true;
         }
         catch (Exception exception) when (IsApiError(exception))
@@ -117,8 +183,11 @@ public sealed partial class MainWindowViewModel
         DashboardReady = false;
         DashboardIncomeSources.Clear();
         DashboardExpenseCategories.Clear();
+        DashboardTaxPayments.Clear();
         DashboardIncome = 0;
         DashboardExpenses = 0;
         DashboardNetIncome = 0;
+        DashboardEstimatedTaxPayments = 0;
+        OnPropertyChanged(nameof(EstimatedTaxPaymentsCaption));
     }
 }

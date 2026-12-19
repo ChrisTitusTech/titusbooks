@@ -283,19 +283,56 @@ public sealed class WorkspaceTests
     [Fact]
     public async Task FederalTaxEstimateUsesSettingsAfterNavigationAndClearsForNonUsdCompanies()
     {
-        using var client = Client(path => path.Contains("/reports/")
-            ? Json(new ProfitAndLossReportSummary(Date, Date, [], [], 70_000, 3_400, 66_600))
-            : Json(Array.Empty<AccountSummary>()));
-        var model = Workspace(client, NavigationPage.Home);
+        var company = Company();
+        var taxAccount = new AccountSummary(Guid.NewGuid(), company.Id, "Federal Income Tax Payments", "Equity", null, "USD", true);
+        var salesTax = taxAccount with { Id = Guid.NewGuid(), Name = "Sales Tax Payable", AccountType = "Liability" };
+        using var client = Client(path =>
+        {
+            if (path.Contains("/reports/"))
+            {
+                return Json(new ProfitAndLossReportSummary(Date, Date, [], [], 70_000, 3_400, 66_600));
+            }
+            if (path.EndsWith("/accounts"))
+            {
+                return Json(new[] { taxAccount, salesTax });
+            }
+            if (path.EndsWith($"/accounts/{taxAccount.Id}/register"))
+            {
+                return Json(new[]
+                {
+                    new AccountRegisterEntrySummary(Guid.NewGuid(), new(2026, 4, 15), "Q1 IRS payment", 2_000m, 0m, "Checking"),
+                    new AccountRegisterEntrySummary(Guid.NewGuid(), new(2026, 8, 15), "Q3 IRS payment", 2_500m, 0m, "Checking")
+                });
+            }
+            return Json(Array.Empty<AccountRegisterEntrySummary>());
+        });
+        var model = new MainWindowViewModel(new AppSettings(), new TitusBooksApiClient(client))
+        {
+            CurrentPage = NavigationPage.Home,
+            SelectedOrganization = company
+        };
+        await model.NavigateCommand.ExecuteAsync("Home");
         Assert.Equal(5_822m, model.EstimatedFederalTax?.Total);
+        Assert.Equal(4_500m, model.DashboardEstimatedTaxPayments);
+        Assert.Equal("2 payments recorded", model.EstimatedTaxPaymentsCaption);
+        Assert.Equal(2, model.DashboardTaxPayments.Count);
+        Assert.Equal("Remaining estimated tax", model.EstimatedTaxBalanceLabel);
+        Assert.Equal(1_322m, model.EstimatedTaxBalance?.DisplayAmount);
+
         await model.NavigateCommand.ExecuteAsync("Setup");
         model.FilingStatus = MainWindowViewModel.FilingOptions.Single(option => option.Status == FederalFilingStatus.MarriedJoint);
         await model.NavigateCommand.ExecuteAsync("Home");
         Assert.Equal(3_632m, model.EstimatedFederalTax?.Total);
+        Assert.Equal("Estimated overpayment", model.EstimatedTaxBalanceLabel);
+        Assert.Equal(868m, model.EstimatedTaxBalance?.DisplayAmount);
+
         model.SelectedOrganization = Company() with { BaseCurrency = "CAD" };
+        await model.NavigateCommand.ExecuteAsync("Home");
         Assert.True(model.DashboardReady);
         Assert.False(model.ShowFederalTaxEstimate);
         Assert.Null(model.EstimatedFederalTax);
+        Assert.Equal(0m, model.DashboardEstimatedTaxPayments);
+        Assert.Empty(model.DashboardTaxPayments);
     }
 
     [Fact]

@@ -11,12 +11,62 @@ public enum FederalFilingStatus
 
 public sealed record FederalTaxPortion(int RatePercent, decimal Income, decimal Tax);
 
+public sealed record FederalTaxPayment(DateOnly Date, string Memo, decimal Amount)
+{
+    // Debits to a tax payment account (equity draw, prepaid asset, or expense) increase
+    // amounts paid to the IRS; credits represent refunds or reversals.
+    public static FederalTaxPayment FromRegisterLine(DateOnly date, string? memo, decimal debit, decimal credit) =>
+        new(date, memo ?? string.Empty, debit - credit);
+}
+
+public sealed record FederalTaxPaymentSummary(
+    decimal TotalPaid,
+    IReadOnlyList<FederalTaxPayment> Payments);
+
+public sealed record FederalTaxBalance(
+    decimal Remaining,
+    decimal Overpayment)
+{
+    public bool IsOverpaid => Overpayment > 0m;
+
+    public decimal DisplayAmount => IsOverpaid ? Overpayment : Remaining;
+}
+
+public static class FederalTaxPayments
+{
+    private static readonly HashSet<string> AccountNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Federal Income Tax Payments",
+        "Estimated Tax Payments",
+        "Federal Estimated Tax Payments",
+        "Estimated Federal Tax Payments",
+        "IRS Estimated Tax Payments"
+    };
+
+    public static bool IsPaymentAccount(string? accountName) =>
+        !string.IsNullOrWhiteSpace(accountName) && AccountNames.Contains(accountName.Trim());
+
+    public static FederalTaxPaymentSummary Summarize(IEnumerable<FederalTaxPayment> entries)
+    {
+        var payments = entries
+            .Where(payment => payment.Amount != 0m)
+            .OrderByDescending(payment => payment.Date)
+            .ToList();
+
+        return new FederalTaxPaymentSummary(payments.Sum(payment => payment.Amount), payments);
+    }
+}
+
 public sealed record FederalTaxEstimate(
     decimal StandardDeduction,
     decimal TaxableIncome,
     decimal Total,
     IReadOnlyList<FederalTaxPortion> Portions)
 {
+    public FederalTaxBalance BalanceAfter(decimal payments) =>
+        payments > Total
+            ? new FederalTaxBalance(0m, payments - Total)
+            : new FederalTaxBalance(Total - payments, 0m);
     // IRS Rev. Proc. 2025-32, ordinary income schedules and basic standard deductions.
     // https://www.irs.gov/pub/irs-drop/rp-25-32.pdf
     public const int TaxYear = 2026;
