@@ -336,6 +336,41 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
+    public async Task FederalFilingStatusLoadsFromSettingsAndPersistsChanges()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"titusbooks-desktop-tests-{Guid.NewGuid():N}");
+        var filePath = Path.Combine(directory, "settings.json");
+
+        try
+        {
+            var store = new UserSettingsStore(filePath);
+            var settings = new AppSettings
+            {
+                Api = new ApiSettings { BaseUrl = "http://localhost:5000" },
+                FederalFilingStatus = FederalFilingStatus.HeadOfHousehold
+            };
+
+            var model = new MainWindowViewModel(settings, userSettingsStore: store);
+            Assert.Equal(FederalFilingStatus.HeadOfHousehold, model.FilingStatus.Status);
+
+            var married = MainWindowViewModel.FilingOptions.Single(option => option.Status == FederalFilingStatus.MarriedJoint);
+            model.FilingStatus = married;
+            await model.SaveFilingStatusAsync(married.Status);
+
+            var json = await File.ReadAllTextAsync(filePath);
+            Assert.Contains("\"FederalFilingStatus\": \"MarriedJoint\"", json);
+            Assert.Contains("\"BaseUrl\": \"http://localhost:5000\"", json);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task TransferReviewRequiresTwoCandidatesAndAllowsUndoFromOneSide()
     {
         var changes = 0;

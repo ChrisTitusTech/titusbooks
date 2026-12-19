@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FinancialApp.Core.Accounting;
 using FinancialApp.Core.Api;
 using FinancialApp.Core.Application;
 using FinancialApp.Desktop.Services;
@@ -56,6 +57,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly TitusBooksApiClient? apiClient;
     private readonly UserSettingsStore? userSettingsStore;
     private readonly int apiRequestTimeoutSeconds;
+    private ApiSettings savedApiSettings;
 
     public MainWindowViewModel()
         : this(new AppSettings())
@@ -73,11 +75,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         this.reportFileSaver = reportFileSaver;
         this.importFilePicker = importFilePicker;
         this.userSettingsStore = userSettingsStore;
+        savedApiSettings = settings.Api;
         apiRequestTimeoutSeconds = settings.Api.RequestTimeoutSeconds;
         Title = settings.ApplicationName;
         ApiBaseUrl = settings.Api.BaseUrl;
         AllowInsecureRemoteHttp = settings.Api.AllowInsecureRemoteHttp;
         ApiEndpointSummary = $"API target: {settings.Api.BaseUrl}";
+        filingStatus = FilingOptions.FirstOrDefault(option => option.Status == settings.FederalFilingStatus)
+            ?? FilingOptions[0];
     }
 
     public string Title { get; }
@@ -165,7 +170,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 AllowInsecureRemoteHttp = AllowInsecureRemoteHttp,
             };
 
-            await userSettingsStore.SaveApiSettingsAsync(settings);
+            await userSettingsStore.SaveAsync(new DesktopUserSettings
+            {
+                Api = settings,
+                FederalFilingStatus = FilingStatus?.Status ?? FederalFilingStatus.Single,
+            });
+            savedApiSettings = settings;
             ApiBaseUrl = settings.BaseUrl;
             WorkspaceMessage = "API settings saved. Restart TitusBooks to use the new endpoint.";
         }

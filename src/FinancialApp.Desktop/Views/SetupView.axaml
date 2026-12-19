@@ -51,7 +51,7 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel VerticalAlignment="Center" Spacing="3">
                     <TextBlock Text="Federal filing status" FontSize="15" FontWeight="SemiBold"/>
-                    <TextBlock Text="Applies to the tax estimate on Overview until you close the app."
+                    <TextBlock Text="Saved locally and applied to the tax estimate on Overview."
                                TextWrapping="Wrap" Foreground="#475569"/>
                 </StackPanel>
                 <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:MainWindowViewModel.FilingOptions}"

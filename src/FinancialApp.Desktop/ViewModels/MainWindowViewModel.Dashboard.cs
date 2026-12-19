@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FinancialApp.Core.Accounting;
 using FinancialApp.Core.Api;
+using FinancialApp.Core.Application;
 
 namespace FinancialApp.Desktop.ViewModels;
 
@@ -45,6 +46,51 @@ public sealed partial class MainWindowViewModel
         nameof(EstimatedTaxBalance),
         nameof(EstimatedTaxBalanceLabel))]
     private FilingOption filingStatus = FilingOptions[0];
+
+    private int filingStatusSaveVersion;
+
+    partial void OnFilingStatusChanged(FilingOption value)
+    {
+        if (value is null || userSettingsStore is null)
+        {
+            return;
+        }
+
+        _ = SaveFilingStatusAsync(value.Status);
+    }
+
+    public async Task SaveFilingStatusAsync(FederalFilingStatus status)
+    {
+        if (userSettingsStore is null)
+        {
+            return;
+        }
+
+        var saveVersion = Interlocked.Increment(ref filingStatusSaveVersion);
+
+        try
+        {
+            await userSettingsStore.SaveAsync(new DesktopUserSettings
+            {
+                Api = savedApiSettings,
+                FederalFilingStatus = status,
+            });
+            if (saveVersion == filingStatusSaveVersion)
+            {
+                WorkspaceMessage = "Federal filing status saved.";
+            }
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException
+            or IOException
+            or UnauthorizedAccessException)
+        {
+            if (saveVersion == filingStatusSaveVersion)
+            {
+                ShowError(exception);
+            }
+        }
+    }
 
     public sealed record FilingOption(string Label, FederalFilingStatus Status)
     {
